@@ -82,6 +82,12 @@ class FirestoreReservationRepository implements ReservationRepository {
       if (table == null || table['activo'] != true) {
         throw const AppFailure('La mesa no está activa.');
       }
+      if (table['unidaA'] != null) {
+        throw AppFailure(
+          'La mesa $tableId está unida a la mesa ${table['unidaA']}: siéntalos '
+          'desde la mesa principal. La reservación sigue confirmada.',
+        );
+      }
       if (table['pedidoActivo'] != null) {
         throw AppFailure(
           'La mesa $tableId está ocupada. La reservación sigue confirmada.',

@@ -733,7 +733,7 @@ Conclusión: **ninguna operación legítima se acerca al límite**; la más cost
 4. Intentar desactivar una mesa del grupo (Admin) → rechazado.
 
 **4. Cobro y liberación automática del grupo** (A, Cocina/Admin, Cajero)
-1. A agrega platos al pedido del grupo, lo registra; Cocina lo lleva a «Listo»/«Entregado» (o Admin).
+1. A agrega platos al pedido del grupo y lo registra; Cocina lo lleva a «Listo»; A (responsable) o el Admin lo marca «Entregado».
 2. Cajero: cobra una sola vez. Esperado: **las tres mesas** pasan a «Libre» y desaparece «Grupo…/Unida a…» en ambos dispositivos al instante; un solo registro de pago.
 3. Auditoría: `separar_mesas` con «automática: cobro», el Cajero como actor y las mesas 2 y 3. Reintentar el cobro (otro Cajero, pantalla antigua) → rechazado sin cambios.
 4. Abrir pedidos independientes en las mesas 1, 2 y 3 → todos posibles.
@@ -776,6 +776,15 @@ Revisadas, sin datos reales:
 - Verificado: reglas (379/379 en suites relacionadas, margen medido), Flutter relacionado (56/56), `flutter analyze` sin errores.
 - **No desplegado.** Pendiente de tu autorización: desplegar `firestore.rules` (solo reglas; sin índices nuevos) y ejecutar 8.4.
 - No se modificaron datos de Firestore, cuentas de Authentication, Hosting ni Storage; no hubo migraciones, commit, push, merge ni rebase.
+
+### 12. Compatibilidad del Pull Request #2 con las reglas desplegadas (2026-11-28)
+- **Estado Git/PR:** `origin/main` = `339c2e9`; `Isra` = `8488605` (1 commit adelante, sin divergencia). PR #2 abierto, `mergeable: clean`, sin conflictos (`git merge-tree` también). Los cambios de esta sección están **solo en el árbol local, sin commit**.
+- **Reglas publicadas = `firestore.rules` local**: se descargó el ruleset publicado (liberado 2026-11-28 17:06 UTC) y su contenido es idéntico al archivo (solo lectura).
+- **Qué falla con el `main` actual** (evidencia: las pruebas de reglas de `main` ejecutadas contra las reglas nuevas en el emulador): 35 de 556 fallan; 2 son artefactos de la prueba (leen `lib/`, ausente en la copia) y ~33 son reales. Causas, todas **endurecimientos intencionales**: (1) agregar un plato sin `agregadoPor/agregadoPorNombre/agregadoEn`; (2) abrir un pedido ocupando la mesa al crearlo (ahora se ocupa con el primer plato); (3) sentar una reservación enlazando un pedido existente; (4) la celda `orders.create` de la matriz antigua. No se corrige en las reglas: hacer opcional la autoría o permitir el enlace de pedidos existentes **debilitaría** la seguridad (identidad de quien agrega, atomicidad de reservaciones).
+- **Conclusión:** la incompatibilidad solo existe mientras `main` conserve la app antigua. **La versión que llega a `main` al fusionar `Isra` es compatible**; no se requiere ningún cambio en las reglas.
+- **Revisión Dart ↔ reglas** (lectura de cada escritura de la app frente a `firestore.rules`): crear pedidos (mesa, sin mesa, desde reservación), agregar/editar/retirar platos (con autoría), registrar, cancelar y cobrar con separación del grupo, colaborar, unir y separar mesas y sus auditorías usan exactamente las claves y condiciones que exigen las reglas. Nuevo: prueba de reglas con **las consultas exactas** de la app (reutilizar pedido vacío de mesa y para llevar, mesero y cajero; un mesero no consulta por mesa ni por otro responsable ni siquiera siendo colaborador).
+- **Corrección hallada:** sentar una reservación en una **mesa unida** fallaba con un error genérico de permisos (las reglas no permiten abrir pedido en una mesa unida). Ahora `seatWithOrder` lo detecta y explica que debe sentarse desde la mesa principal; la reservación sigue confirmada.
+- **Aviso para el equipo:** hasta fusionar el PR, quien use la app de `main` no podrá agregar platos, abrir pedidos que ocupen mesa ni sentar reservaciones. No se desplegó nada nuevo en esta revisión.
 
 ## Registro de fases
 

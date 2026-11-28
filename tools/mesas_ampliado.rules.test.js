@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { initializeTestEnvironment, assertSucceeds, assertFails } = require('@firebase/rules-unit-testing');
-const { doc, getDoc, getDocs, collection, setDoc, updateDoc, writeBatch, serverTimestamp, Timestamp, deleteField } = require('firebase/firestore');
+const { doc, getDoc, getDocs, collection, setDoc, updateDoc, writeBatch, serverTimestamp, Timestamp, deleteField, query, where } = require('firebase/firestore');
 
 let env;
 const host = (process.env.FIRESTORE_EMULATOR_HOST || '127.0.0.1:8180').split(':');
@@ -236,6 +236,25 @@ test('conocer el id de un pedido no da acceso: ni leerlo, ni sus platos, ni cola
   await assertSucceeds(getDoc(doc(db('w2'), 'pedidos/a/detalles/pollo')));
   await assertFails(getDoc(doc(db('w2'), 'pedidos/e')));
   await assertFails(getDoc(doc(db('w3'), 'pedidos/a')));
+});
+
+test('las consultas exactas de la app (reutilizar pedido vacío / para llevar) están permitidas y no filtran pedidos ajenos', async () => {
+  await openTable(db('w1'), 'a');
+  await openTakeaway(db('cash'), 't');
+  const mine = (d, ...f) => getDocs(query(collection(d, 'pedidos'), ...f));
+  // FirestoreOrderRepository.openOrder: mesaId + meseroId + estado.
+  await assertSucceeds(mine(db('w1'), where('mesaId', '==', '1'), where('meseroId', '==', 'w1'), where('estado', '==', 'abierto')));
+  // openTakeaway: meseroId + estado + tipo (mesero y cajero).
+  await assertSucceeds(mine(db('cash'), where('meseroId', '==', 'cash'), where('estado', '==', 'abierto'), where('tipo', '==', 'paraLlevar')));
+  await assertSucceeds(mine(db('w1'), where('meseroId', '==', 'w1'), where('estado', '==', 'abierto'), where('tipo', '==', 'sinMesa')));
+  // Un mesero no puede consultar por mesa ni por el responsable de otro.
+  await assertFails(mine(db('w2'), where('mesaId', '==', '1'), where('estado', '==', 'abierto')));
+  await assertFails(mine(db('w2'), where('meseroId', '==', 'w1')));
+  // Colaborar no le abre el listado general, solo su propio pedido.
+  await item(db('w1'), 'a');
+  await join(db('w2'), 'a');
+  await assertFails(mine(db('w2'), where('mesaId', '==', '1'), where('estado', '==', 'abierto')));
+  await assertSucceeds(getDoc(doc(db('w2'), 'pedidos/a')));
 });
 
 test('colaborar: solo agrega, no quita ni reemplaza a otros', async () => {
