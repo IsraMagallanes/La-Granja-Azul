@@ -8,6 +8,7 @@ import '../../features/auth/models/session_state.dart';
 import '../../features/roles/controllers/role_providers.dart';
 import '../../features/users/models/app_user.dart';
 import '../config/app_config.dart';
+import '../l10n/l10n.dart';
 import '../routing/app_routes.dart';
 import '../theme/app_colors.dart';
 import '../widgets/brand_mark.dart';
@@ -33,7 +34,9 @@ class StaffShell extends ConsumerWidget {
         .routesFor(user.role, onShift: session.onShift);
     final location = GoRouterState.of(context).uri.path;
     final index = routes.indexWhere((r) => r.path == location);
-    final title = index < 0 ? AppConfig.appName : routes[index].label!;
+    final title = index < 0
+        ? AppConfig.appName
+        : routes[index].localizedLabel(context.l10n);
     final sidebar = Breakpoints.usesRail(context);
     final expanded = Breakpoints.isWide(context);
 
@@ -48,7 +51,7 @@ class StaffShell extends ConsumerWidget {
           title: const BrandWordmark(size: 15),
           actions: [
             IconButton(
-              tooltip: 'Cerrar sesión',
+              tooltip: context.l10n.signOut,
               icon: const Icon(Icons.logout),
               onPressed: signOut,
             ),
@@ -137,8 +140,14 @@ class _Sidebar extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
     key: ValueKey(expanded ? 'sidebar-expanded' : 'sidebar-compact'),
-    width: expanded ? 248 : 76,
-    color: AppColors.navy,
+    width: expanded ? 252 : 76,
+    decoration: const BoxDecoration(
+      gradient: LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [AppColors.navyDeep, AppColors.navy],
+      ),
+    ),
     child: Column(
       children: [
         SafeArea(
@@ -153,9 +162,15 @@ class _Sidebar extends StatelessWidget {
             ),
           ),
         ),
+        Container(
+          height: 1,
+          margin: EdgeInsets.symmetric(horizontal: expanded ? 20 : 14),
+          color: AppColors.white.withValues(alpha: .1),
+        ),
+        const SizedBox(height: 10),
         Expanded(
           child: ListView.builder(
-            padding: const EdgeInsets.symmetric(horizontal: 10),
+            padding: const EdgeInsets.symmetric(horizontal: 12),
             itemCount: routes.length,
             itemBuilder: (context, i) => _SidebarItem(
               route: routes[i],
@@ -166,8 +181,14 @@ class _Sidebar extends StatelessWidget {
           ),
         ),
         if (expanded)
-          Padding(
-            padding: const EdgeInsets.all(16),
+          Container(
+            margin: const EdgeInsets.all(14),
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: AppColors.white.withValues(alpha: .08),
+              border: Border.all(color: AppColors.white.withValues(alpha: .12)),
+              borderRadius: BorderRadius.circular(14),
+            ),
             child: Row(
               children: [
                 _Avatar(user.nombre),
@@ -185,7 +206,7 @@ class _Sidebar extends StatelessWidget {
                         ),
                       ),
                       Text(
-                        user.role.label,
+                        user.role.localizedLabel(context.l10n),
                         style: const TextStyle(
                           color: Colors.white70,
                           fontSize: 12,
@@ -221,40 +242,58 @@ class _SidebarItem extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 2),
       child: Tooltip(
-        message: expanded ? '' : route.label!,
+        message: expanded ? '' : route.localizedLabel(context.l10n),
         child: Material(
-          color: selected ? AppColors.blue : Colors.transparent,
-          borderRadius: BorderRadius.circular(10),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(10),
-            onTap: onTap,
-            child: Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: expanded ? 14 : 0,
-                vertical: 12,
-              ),
-              child: Row(
-                mainAxisAlignment: expanded
-                    ? MainAxisAlignment.start
-                    : MainAxisAlignment.center,
-                children: [
-                  Icon(route.icon, color: color, size: 22),
-                  if (expanded) ...[
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Text(
-                        route.label!,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: color,
-                          fontWeight: selected
-                              ? FontWeight.w700
-                              : FontWeight.w500,
+          color: Colors.transparent,
+          borderRadius: BorderRadius.circular(12),
+          child: Ink(
+            decoration: BoxDecoration(
+              gradient: selected
+                  ? LinearGradient(colors: [AppColors.blue, Color(0xFF2F78F0)])
+                  : null,
+              borderRadius: BorderRadius.circular(12),
+              boxShadow: selected
+                  ? [
+                      BoxShadow(
+                        color: AppColors.blue.withValues(alpha: .45),
+                        blurRadius: 14,
+                        offset: const Offset(0, 5),
+                      ),
+                    ]
+                  : null,
+            ),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(12),
+              hoverColor: AppColors.white.withValues(alpha: .07),
+              onTap: onTap,
+              child: Padding(
+                padding: EdgeInsets.symmetric(
+                  horizontal: expanded ? 14 : 0,
+                  vertical: 12,
+                ),
+                child: Row(
+                  mainAxisAlignment: expanded
+                      ? MainAxisAlignment.start
+                      : MainAxisAlignment.center,
+                  children: [
+                    Icon(route.icon, color: color, size: 22),
+                    if (expanded) ...[
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          route.localizedLabel(context.l10n),
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: color,
+                            fontWeight: selected
+                                ? FontWeight.w700
+                                : FontWeight.w500,
+                          ),
                         ),
                       ),
-                    ),
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
           ),
@@ -279,9 +318,9 @@ class _TopBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Material(
-    color: AppColors.white,
+    color: AppColors.surface,
     elevation: 0,
-    shape: const Border(bottom: BorderSide(color: AppColors.line)),
+    shape: Border(bottom: BorderSide(color: AppColors.line)),
     child: SizedBox(
       height: 64,
       child: Padding(
@@ -292,7 +331,7 @@ class _TopBar extends StatelessWidget {
               child: Text(
                 title,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
+                style: TextStyle(
                   color: AppColors.ink,
                   fontSize: 20,
                   fontWeight: FontWeight.w700,
@@ -303,14 +342,14 @@ class _TopBar extends StatelessWidget {
             if (showName) ...[
               const SizedBox(width: 10),
               Text(
-                user.role.label,
-                style: const TextStyle(color: AppColors.inkMuted),
+                user.role.localizedLabel(context.l10n),
+                style: TextStyle(color: AppColors.inkMuted),
               ),
             ],
             const SizedBox(width: 8),
             IconButton(
-              tooltip: 'Cerrar sesión',
-              icon: const Icon(Icons.logout, color: AppColors.inkMuted),
+              tooltip: context.l10n.signOut,
+              icon: Icon(Icons.logout, color: AppColors.inkMuted),
               onPressed: onSignOut,
             ),
           ],

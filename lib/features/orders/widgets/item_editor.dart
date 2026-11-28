@@ -7,6 +7,9 @@ import '../controllers/order_providers.dart';
 import '../models/order_item.dart';
 import '../services/order_service.dart';
 import 'order_async_view.dart';
+import '../../../core/widgets/app_dialog.dart';
+import '../../../core/widgets/form_kit.dart';
+import '../../../core/widgets/app_dropdown.dart';
 
 class ItemEditor extends ConsumerStatefulWidget {
   const ItemEditor({super.key, required this.orderId, this.item});
@@ -70,14 +73,15 @@ class _ItemEditorState extends ConsumerState<ItemEditor> {
   @override
   Widget build(BuildContext context) => PopScope(
     canPop: !_busy,
-    child: AlertDialog(
+    child: AppDialog(
+      icon: Icons.add_shopping_cart,
       title: Text(widget.item?.name ?? 'Añadir plato'),
       content: SizedBox(
         width: 480,
         child: SingleChildScrollView(
           child: Form(
             key: _form,
-            child: Column(
+            child: FieldColumn(
               mainAxisSize: MainAxisSize.min,
               children: [
                 if (widget.item == null)
@@ -100,7 +104,7 @@ class _ItemEditorState extends ConsumerState<ItemEditor> {
                             const Text(
                               'No hay platos disponibles en categorías activas.',
                             ),
-                          DropdownButtonFormField<String>(
+                          AppDropdown<String>(
                             isExpanded: true,
                             decoration: const InputDecoration(
                               labelText: 'Plato',

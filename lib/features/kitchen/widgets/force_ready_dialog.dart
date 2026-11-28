@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../inventory/models/inventory_models.dart';
 import '../../inventory/services/consumption_planner.dart';
+import '../../../core/widgets/app_dialog.dart';
 
 /// Pide a un administrador el motivo para marcar «Listo» un pedido al que le
 /// falta stock. Devuelve el motivo, o null si cancela.
@@ -33,7 +34,9 @@ class _ForceReadyDialogState extends State<ForceReadyDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
+  Widget build(BuildContext context) => AppDialog(
+    icon: Icons.warning_amber_rounded,
+    tone: AppDialogTone.danger,
     title: const Text('Falta stock'),
     content: SingleChildScrollView(
       child: Form(

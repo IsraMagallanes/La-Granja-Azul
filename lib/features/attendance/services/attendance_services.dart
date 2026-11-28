@@ -6,6 +6,9 @@ import '../../../core/validators/validators.dart';
 import '../../roles/models/user_role.dart';
 import '../../users/models/app_user.dart';
 import '../models/attendance_models.dart';
+import '../models/location_models.dart';
+import 'device_locator.dart';
+import 'geo.dart';
 import '../models/schedule.dart';
 import '../repositories/attendance_repositories.dart';
 import 'qr_payload.dart';
@@ -92,18 +95,46 @@ class ScanResult {
     required this.type,
     required this.generator,
     required this.at,
+    this.location,
   }) : success = true,
-       message = '';
+       message = '',
+       problem = null,
+       lowPrecision = false;
 
-  const ScanResult.failed(this.message)
+  const ScanResult.failed(this.message, {this.problem})
     : success = false,
       type = null,
       generator = '',
-      at = null;
+      at = null,
+      location = null,
+      lowPrecision = false;
+
+  /// La ubicación no es confiable (precisión insuficiente, aproximada o
+  /// simulada): no se registró nada. El trabajador puede reintentar o
+  /// registrar la marcación como pendiente de revisión.
+  const ScanResult.imprecise(this.message, LocationRecord this.location)
+    : success = false,
+      type = null,
+      generator = '',
+      at = null,
+      problem = null,
+      lowPrecision = true;
 
   final bool success;
   final String message;
   final PunchType? type;
+
+  /// Ubicación evaluada (en un registro correcto, la que se guardó).
+  final LocationRecord? location;
+
+  /// Si el fallo fue de ubicación (GPS apagado, permiso denegado…).
+  final LocationProblem? problem;
+
+  /// Ubicación no confiable; ver [ScanResult.imprecise].
+  final bool lowPrecision;
+
+  /// Un nuevo intento puede resolverlo (ubicación), sin volver a escanear.
+  bool get canRetry => problem != null || lowPrecision;
 
   /// Nombre de quien mostró el QR.
   final String generator;
@@ -118,15 +149,27 @@ class AttendanceScanService {
   const AttendanceScanService(
     this._repo, {
     this._validator = const ScanValidator(),
+    this._locator,
   });
 
   final QrScanRepository _repo;
   final ScanValidator _validator;
 
+  /// Obtiene el GPS al registrar. Sin él solo puede registrar si el
+  /// restaurante no tiene ubicación configurada.
+  final DeviceLocator? _locator;
+
+  /// [acceptImprecise]: el trabajador confirmó registrar aunque la ubicación
+  /// no sea confiable; la marcación queda como «precisión insuficiente»
+  /// (pendiente de revisión), nunca como válida.
+  /// [stillSignedIn]: se consulta justo antes de escribir; si la sesión se
+  /// cerró durante el proceso no se registra nada.
   Future<ScanResult> process(
     String? raw, {
     required AppUser scanner,
     DateTime Function() clock = DateTime.now,
+    bool acceptImprecise = false,
+    bool Function()? stillSignedIn,
   }) async {
     final tokenId = QrPayload.decode(raw);
     if (tokenId == null) return const ScanResult.failed('QR no válido.');
@@ -145,20 +188,62 @@ class AttendanceScanService {
       );
       if (decision is ScanRejected) return ScanResult.failed(decision.message);
       final ok = decision as ScanProceed;
+
+      // Ubicación: solo en este momento y solo si el restaurante la configuró.
+      LocationRecord? location;
+      final config = await _repo.fetchLocationConfig();
+      if (config != null) {
+        final locator = _locator;
+        if (locator == null) {
+          return const ScanResult.failed(
+            'Este dispositivo no puede obtener la ubicación.',
+          );
+        }
+        try {
+          location = LocationAssessor.assess(
+            config,
+            await locator.currentFix(),
+          );
+        } on LocationFailure catch (e) {
+          return ScanResult.failed(e.message, problem: e.problem);
+        }
+        if (location.estado == LocationStatus.precision && !acceptImprecise) {
+          return ScanResult.imprecise(_impreciseMessage(location), location);
+        }
+      }
+      if (stillSignedIn != null && !stillSignedIn()) {
+        return const ScanResult.failed(
+          'La sesión se cerró. No se registró nada.',
+        );
+      }
       final at = await _repo.commit(
         token: ok.token,
         uid: scanner.uid,
         type: ok.type,
         state: state,
+        location: location,
       );
       return ScanResult.ok(
         type: ok.type,
         generator: ok.token.nombreMostrar,
         at: at,
+        location: location,
       );
     } catch (e) {
       return ScanResult.failed(await _explain(e, tokenId));
     }
+  }
+
+  static String _impreciseMessage(LocationRecord l) {
+    if (l.simulada) {
+      return 'La ubicación parece simulada; no es confiable.';
+    }
+    if (l.aproximada) {
+      return 'Solo se concedió ubicación aproximada. Activa la ubicación '
+          'precisa e inténtalo de nuevo.';
+    }
+    return 'La precisión del GPS es insuficiente '
+        '(±${l.precisionM.round()} m). Sal a un lugar abierto y reintenta.';
   }
 
   /// El servidor rechazó la escritura (o falló la red). Da el motivo más claro.

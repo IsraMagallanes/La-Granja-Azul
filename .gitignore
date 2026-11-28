@@ -57,3 +57,11 @@ firebase-debug.log
 firestore-debug.log
 ui-debug.log
 tools/backups/
+
+# Informes operativos con datos reales (UIDs de produccion)
+tools/informes/
+
+# Servidor intermedio de identidad: secretos locales de Wrangler
+tools/identity-proxy/.dev.vars*
+tools/identity-proxy/.env*
+tools/identity-proxy/.wrangler/

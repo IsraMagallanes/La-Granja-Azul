@@ -6,6 +6,7 @@ import '../../auth/controllers/auth_providers.dart';
 import '../controllers/staff_providers.dart';
 import '../models/staff_draft.dart';
 import '../services/staff_service.dart';
+import '../../../core/widgets/app_dialog.dart';
 
 /// Resumen del alta: qué correos de activación aceptó Firebase, aviso de
 /// restricción y botón para enviar la bienvenida por WhatsApp (envío manual).
@@ -74,7 +75,8 @@ class _CreatedStaffDialogState extends ConsumerState<CreatedStaffDialog> {
           subtitle: ok ? null : action,
         );
     final draft = widget.draft;
-    return AlertDialog(
+    return AppDialog(
+      icon: Icons.check_circle_outline,
       title: const Text('Trabajador registrado'),
       content: SingleChildScrollView(
         child: Column(

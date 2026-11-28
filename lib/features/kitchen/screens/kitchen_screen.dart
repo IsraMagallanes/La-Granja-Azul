@@ -226,7 +226,7 @@ class _Ticket extends ConsumerWidget {
               children: [
                 Expanded(
                   child: Text(
-                    'Mesa ${order.tableId}',
+                    order.placeLabel,
                     style: const TextStyle(
                       fontWeight: FontWeight.w800,
                       fontSize: 18,
@@ -245,7 +245,7 @@ class _Ticket extends ConsumerWidget {
             ),
             Text(
               byline,
-              style: const TextStyle(color: AppColors.inkMuted, fontSize: 12),
+              style: TextStyle(color: AppColors.inkMuted, fontSize: 12),
             ),
             const Divider(),
             items.when(
@@ -300,7 +300,7 @@ class _Ticket extends ConsumerWidget {
                 ),
               )
             else if (order.kitchen == KitchenStatus.listo)
-              const Text(
+              Text(
                 'Listo: espera al mesero.',
                 style: TextStyle(color: AppColors.successFg),
               ),

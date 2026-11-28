@@ -1,3 +1,5 @@
+import '../../../core/format/money.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -11,8 +13,6 @@ import '../../orders/widgets/order_async_view.dart';
 import '../controllers/inventory_providers.dart';
 import '../models/inventory_models.dart';
 import '../widgets/inventory_dialogs.dart';
-
-String _soles(int cents) => 'S/ ${(cents / 100).toStringAsFixed(2)}';
 
 /// Insumos (cocina): existencias, movimientos y recetas. Lo usan Cocina, Admin y
 /// Superadmin. Los costos solo los ven Admin y Superadmin: las pantallas que
@@ -32,7 +32,7 @@ class SuppliesScreen extends StatelessWidget {
     child: Column(
       children: [
         Material(
-          color: Colors.white,
+          color: AppColors.surface,
           child: TabBar(
             isScrollable: true,
             tabAlignment: TabAlignment.start,
@@ -148,7 +148,7 @@ class _SupplyCard extends ConsumerWidget {
           ),
           Text(
             '${supply.stockLabel} · mínimo ${Qty.format(supply.minStock)} ${supply.unit.label}',
-            style: const TextStyle(color: AppColors.inkMuted),
+            style: TextStyle(color: AppColors.inkMuted),
           ),
           // El costo solo existe para la administración.
           if (actorIsAdminOf(ref)) _SupplyCostLine(supply: supply),
@@ -195,8 +195,8 @@ class _SupplyCostLine extends ConsumerWidget {
           child: Text(
             cost == 0
                 ? 'Costo no registrado'
-                : '${_soles(cost)} por ${supply.unit.label}',
-            style: const TextStyle(color: AppColors.inkMuted),
+                : '${context.money(cost)} por ${supply.unit.label}',
+            style: TextStyle(color: AppColors.inkMuted),
           ),
         ),
         TextButton(
@@ -380,9 +380,9 @@ class _AdminRecipeRow extends ConsumerWidget {
         ),
         subtitle: Text(
           has
-              ? '${r.ingredients.length} insumos · costo ${_soles(cost)} · precio ${_soles(price)} · '
-                    'margen ${_soles(price - cost)}${r.hasMissing(supplies) ? ' · ⚠ falta un insumo' : ''}'
-              : 'Sin receta · precio ${_soles(price)}',
+              ? '${r.ingredients.length} insumos · costo ${context.money(cost)} · precio ${context.money(price)} · '
+                    'margen ${context.money(price - cost)}${r.hasMissing(supplies) ? ' · ⚠ falta un insumo' : ''}'
+              : 'Sin receta · precio ${context.money(price)}',
         ),
         trailing: TextButton(
           onPressed: () => showActionDialog(

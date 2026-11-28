@@ -5,6 +5,8 @@ import '../../../core/error/error_mapper.dart';
 import '../models/restaurant_table.dart';
 import '../controllers/table_providers.dart';
 import '../services/table_service.dart';
+import '../../../core/widgets/app_dialog.dart';
+import '../../../core/widgets/form_kit.dart';
 
 class TableEditor extends ConsumerStatefulWidget {
   const TableEditor({super.key, this.table});
@@ -55,14 +57,15 @@ class _TableEditorState extends ConsumerState<TableEditor> {
   @override
   Widget build(BuildContext context) => PopScope(
     canPop: !_busy,
-    child: AlertDialog(
+    child: AppDialog(
+      icon: Icons.table_restaurant_outlined,
       title: Text(widget.table == null ? 'Nueva mesa' : 'Editar mesa'),
       content: SizedBox(
         width: 400,
         child: SingleChildScrollView(
           child: Form(
             key: _form,
-            child: Column(
+            child: FieldColumn(
               mainAxisSize: MainAxisSize.min,
               children: [
                 TextFormField(

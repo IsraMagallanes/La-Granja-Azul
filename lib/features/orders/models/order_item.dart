@@ -1,3 +1,5 @@
+import '../../users/models/app_user.dart';
+
 class OrderItem {
   const OrderItem({
     required this.dishId,
@@ -5,12 +7,20 @@ class OrderItem {
     required this.price,
     required this.quantity,
     required this.notes,
+    this.addedById,
+    this.addedByName,
+    this.addedAt,
   });
   final String dishId;
   final String name;
   final double price;
   final int quantity;
   final String notes;
+
+  /// Quién agregó el plato y cuándo (los platos antiguos no lo tienen).
+  final String? addedById;
+  final String? addedByName;
+  final DateTime? addedAt;
   int get unitCents => (price * 100).round();
   int get subtotalCents => unitCents * quantity;
   factory OrderItem.fromMap(String id, Map<String, dynamic> d) => OrderItem(
@@ -19,6 +29,9 @@ class OrderItem {
     price: (d['precio'] as num).toDouble(),
     quantity: d['cantidad'] as int,
     notes: d['observaciones'] as String,
+    addedById: d['agregadoPor'] as String?,
+    addedByName: d['agregadoPorNombre'] as String?,
+    addedAt: toDateOrNull(d['agregadoEn']),
   );
 }
 

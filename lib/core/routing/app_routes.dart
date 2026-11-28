@@ -65,6 +65,12 @@ enum AppRoute {
     Icons.fact_check,
     Permission.manageAttendance,
   ),
+  attendanceMap(
+    '/app/mapa-asistencia',
+    'Mapa de asistencia',
+    Icons.map,
+    Permission.manageAttendance,
+  ),
   myAttendance(
     '/app/mi-asistencia',
     'Mi asistencia',
@@ -90,7 +96,11 @@ enum AppRoute {
     Permission.manageRestrictions,
   ),
   audit('/app/auditoria', 'Auditoría', Icons.history, Permission.viewAudit),
-;
+
+  // Preferencias personales: disponible para toda cuenta autenticada, sin
+  // permiso de módulo ni jornada abierta. Va al final para no ser nunca el
+  // inicio de un rol.
+  settings('/app/configuracion', 'Configuración', Icons.settings);
 
   const AppRoute(this.path, [this.label, this.icon, this.permission]);
 
@@ -99,7 +109,10 @@ enum AppRoute {
   final IconData? icon;
   final Permission? permission;
 
-  bool get isStaff => permission != null;
+  /// Rutas que toda cuenta autenticada puede abrir (no dependen del rol).
+  bool get isSelfService => this == settings;
+
+  bool get isStaff => permission != null || isSelfService;
 
   /// Módulos operativos del día a día: el personal que no es Admin/Superadmin
   /// solo accede a ellos con la jornada abierta (entrada registrada).

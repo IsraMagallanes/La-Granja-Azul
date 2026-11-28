@@ -1,8 +1,12 @@
 import 'package:flutter/material.dart';
+
+import '../../../core/l10n/l10n.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/routing/app_routes.dart';
+import '../../../core/theme/app_colors.dart';
 import '../../../core/validators/validators.dart';
 import '../../../core/widgets/centered_card.dart';
 import '../controllers/auth_controller.dart';
@@ -39,7 +43,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   @override
   Widget build(BuildContext context) {
     final loading = ref.watch(authControllerProvider).isLoading;
-    final label = Theme.of(context).textTheme.titleSmall;
+    final text = Theme.of(context).textTheme;
     return Scaffold(
       body: CenteredCard(
         child: Form(
@@ -50,27 +54,32 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(
-                  'Iniciar sesión',
-                  style: Theme.of(context).textTheme.headlineSmall
-                      ?.copyWith(fontWeight: FontWeight.w800),
-                  textAlign: TextAlign.center,
+                  context.l10n.loginTitle,
+                  style: text.headlineSmall?.copyWith(
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.heading,
+                  ),
                 ),
-                const SizedBox(height: 24),
-                Text('Correo electrónico', style: label),
                 const SizedBox(height: 6),
+                Text(
+                  context.l10n.loginSubtitle,
+                  style: text.bodyMedium?.copyWith(color: AppColors.inkMuted),
+                ),
+                const SizedBox(height: 28),
+                AuthFieldLabel(context.l10n.emailLabel),
                 TextFormField(
                   controller: _email,
                   enabled: !loading,
                   keyboardType: TextInputType.emailAddress,
                   autofillHints: const [AutofillHints.username],
-                  decoration: const InputDecoration(
-                    hintText: 'correo@ejemplo.com',
+                  decoration: InputDecoration(
+                    hintText: context.l10n.emailHint,
+                    prefixIcon: Icon(Icons.mail_outline),
                   ),
                   validator: Validators.email,
                 ),
-                const SizedBox(height: 16),
-                Text('Contraseña', style: label),
-                const SizedBox(height: 6),
+                const SizedBox(height: 20),
+                AuthFieldLabel(context.l10n.passwordLabel),
                 TextFormField(
                   controller: _password,
                   enabled: !loading,
@@ -78,31 +87,37 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   autofillHints: const [AutofillHints.password],
                   onFieldSubmitted: (_) => _submit(),
                   decoration: InputDecoration(
-                    hintText: 'Ingrese su contraseña',
+                    hintText: context.l10n.passwordHint,
+                    prefixIcon: const Icon(Icons.lock_outline),
                     suffixIcon: IconButton(
                       tooltip: _obscure
-                          ? 'Mostrar contraseña'
-                          : 'Ocultar contraseña',
+                          ? context.l10n.showPassword
+                          : context.l10n.hidePassword,
                       icon: Icon(
-                        _obscure ? Icons.visibility : Icons.visibility_off,
+                        _obscure
+                            ? Icons.visibility_outlined
+                            : Icons.visibility_off_outlined,
                       ),
                       onPressed: () => setState(() => _obscure = !_obscure),
                     ),
                   ),
                   validator: Validators.password,
                 ),
-                const SizedBox(height: 20),
+                const SizedBox(height: 24),
                 const AuthErrorText(),
                 AuthSubmitButton(
-                  label: 'Ingresar',
+                  label: context.l10n.loginButton,
                   loading: loading,
                   onPressed: _submit,
                 ),
-                TextButton(
-                  onPressed: loading
-                      ? null
-                      : () => context.go(AppRoute.forgotPassword.path),
-                  child: const Text('¿Olvidaste tu contraseña?'),
+                const SizedBox(height: 8),
+                Center(
+                  child: TextButton(
+                    onPressed: loading
+                        ? null
+                        : () => context.go(AppRoute.forgotPassword.path),
+                    child: Text(context.l10n.forgotPasswordLink),
+                  ),
                 ),
               ],
             ),

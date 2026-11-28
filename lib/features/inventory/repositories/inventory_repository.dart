@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import '../models/inventory_models.dart';
 
 abstract interface class InventoryRepository {
@@ -11,7 +13,23 @@ abstract interface class InventoryRepository {
   /// `costosInsumos`: solo Admin y Superadmin pueden leerlos.
   Stream<Map<String, int>> watchSupplyCosts();
 
-  Future<void> createSupply(String name, SupplyUnit unit, int minStock);
+  /// [barcode] y [photo] (JPEG ya reducido) se guardan en el mismo lote que el
+  /// insumo; el código queda reservado (único) o todo se rechaza.
+  Future<void> createSupply(
+    String name,
+    SupplyUnit unit,
+    int minStock, {
+    SupplyBarcodeData? barcode,
+    Uint8List? photo,
+  });
+
+  /// Id del insumo que ya usa [code], o `null` (requiere conexión).
+  Future<String?> supplyIdForBarcode(String code);
+
+  /// Foto del insumo (JPEG), o `null`.
+  Future<Uint8List?> fetchSupplyPhoto(String supplyId);
+  Future<void> saveSupplyPhoto(String supplyId, Uint8List jpeg);
+  Future<void> removeSupplyPhoto(String supplyId);
   Future<void> editSupply(
     String id, {
     required String name,

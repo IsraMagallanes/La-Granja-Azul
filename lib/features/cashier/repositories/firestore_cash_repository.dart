@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../../../core/config/firestore_paths.dart';
 import '../../../core/error/app_failure.dart';
+import '../../tables/repositories/group_dissolution.dart';
 import '../models/cash_models.dart';
 import 'cash_repository.dart';
 
@@ -142,12 +143,26 @@ class FirestoreCashRepository implements CashRepository {
     if (order['estadoCocina'] != 'entregado') {
       throw const AppFailure('El pedido aún no fue entregado en la mesa.');
     }
-    final tableRef = _db
-        .collection(FirestorePaths.mesas)
-        .doc(order['mesaId'] as String);
-    if ((await tx.get(tableRef)).data()?['pedidoActivo'] != orderId) {
+    // Un pedido sin mesa (mesaId vacío) se cobra sin leer ni liberar ninguna mesa.
+    final tableId = order['mesaId'] as String;
+    final tableRef = tableId.isEmpty
+        ? null
+        : _db.collection(FirestorePaths.mesas).doc(tableId);
+    final table = tableRef == null ? null : (await tx.get(tableRef)).data();
+    if (tableRef != null && table?['pedidoActivo'] != orderId) {
       throw const AppFailure('La mesa no está vinculada a este pedido.');
     }
+    // Cobrar el pedido de un grupo de mesas también lo separa.
+    final group = tableRef == null
+        ? null
+        : await GroupDissolution.prepare(
+            tx,
+            _db,
+            leaderId: tableId,
+            leader: table,
+            actorUid: actorUid,
+            reason: 'cobro',
+          );
     final name = await _nameOf(tx, actorUid);
     tx.set(payRef, {
       'pedidoId': orderId,
@@ -166,7 +181,10 @@ class FirestoreCashRepository implements CashRepository {
       'revision': (order['revision'] as int) + 1,
       'actualizadoEn': FieldValue.serverTimestamp(),
     });
-    tx.update(tableRef, {'pedidoActivo': null});
+    if (tableRef != null) {
+      tx.update(tableRef, {'pedidoActivo': null, ...?group?.leaderFields});
+      group?.apply(tx);
+    }
   });
 
   @override

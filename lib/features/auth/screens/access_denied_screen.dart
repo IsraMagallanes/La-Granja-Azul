@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+
+import '../../../core/l10n/l10n.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/widgets/centered_card.dart';
@@ -12,9 +15,13 @@ class AccessDeniedScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final session = ref.watch(sessionProvider).value;
-    final message = session is AccessDenied
-        ? session.reason.message
-        : 'No tienes acceso a esta sección.';
+    final message = switch (session) {
+      AccessDenied(:final reason) => switch (reason) {
+        AccessDeniedReason.noProfile => context.l10n.accessNoProfile,
+        AccessDeniedReason.inactive => context.l10n.accessInactive,
+      },
+      _ => context.l10n.accessNoSection,
+    };
     return Scaffold(
       body: CenteredCard(
         child: Column(
@@ -27,7 +34,7 @@ class AccessDeniedScreen extends ConsumerWidget {
             FilledButton(
               onPressed: () =>
                   ref.read(authControllerProvider.notifier).signOut(),
-              child: const Text('Cerrar sesión'),
+              child: Text(context.l10n.signOut),
             ),
           ],
         ),

@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+
+import '../../../core/l10n/l10n.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/error/error_mapper.dart';
@@ -65,37 +68,30 @@ class _VerifyEmailScreenState extends ConsumerState<VerifyEmailScreen> {
             const Icon(Icons.mark_email_unread_outlined, size: 48),
             const SizedBox(height: 16),
             Text(
-              'Verifica tu correo',
+              context.l10n.verifyTitle,
               style: Theme.of(context).textTheme.titleLarge,
             ),
             const SizedBox(height: 8),
-            Text(
-              'Para entrar necesitas verificar $email. Abre el enlace que te '
-              'enviamos (revisa también spam) y luego pulsa «Ya verifiqué».',
-              textAlign: TextAlign.center,
-            ),
+            Text(context.l10n.verifyBody(email), textAlign: TextAlign.center),
             const SizedBox(height: 16),
             FilledButton(
               onPressed: _busy
                   ? null
-                  : () => _run(
-                      auth.reloadAccount,
-                      'Aún no aparece verificado. Abre el enlace del correo.',
-                    ),
-              child: const Text('Ya verifiqué'),
+                  : () => _run(auth.reloadAccount, context.l10n.verifyNotYet),
+              child: Text(context.l10n.verifyDone),
             ),
             const SizedBox(height: 8),
             OutlinedButton(
               onPressed: _busy
                   ? null
                   : () => _request(requester.sendVerification),
-              child: const Text('Reenviar correo de verificación'),
+              child: Text(context.l10n.verifyResend),
             ),
             TextButton(
               onPressed: _busy
                   ? null
                   : () => _request(() => requester.sendPasswordReset(email)),
-              child: const Text('Reenviar enlace de contraseña'),
+              child: Text(context.l10n.verifyResendPassword),
             ),
             if (_busy)
               const Padding(
@@ -110,7 +106,7 @@ class _VerifyEmailScreenState extends ConsumerState<VerifyEmailScreen> {
             TextButton(
               onPressed: () =>
                   ref.read(authControllerProvider.notifier).signOut(),
-              child: const Text('Cerrar sesión'),
+              child: Text(context.l10n.signOut),
             ),
           ],
         ),

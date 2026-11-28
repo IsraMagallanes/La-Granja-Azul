@@ -23,7 +23,7 @@ class DishImage extends ConsumerWidget {
   final Uint8List? bytes;
   final double? height;
 
-  static const _placeholder = ColoredBox(
+  static Widget get _placeholder => ColoredBox(
     color: AppColors.blueSoft,
     child: Center(
       child: Icon(

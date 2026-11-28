@@ -1,3 +1,5 @@
+import '../../../core/format/money.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -78,7 +80,7 @@ class _SalesViewState extends ConsumerState<SalesView> {
                     child: StatCard(
                       icon: Icons.attach_money,
                       label: 'Total vendido',
-                      value: soles(summary.totalSales),
+                      value: context.money(summary.totalSales),
                     ),
                   ),
                   SizedBox(
@@ -95,7 +97,7 @@ class _SalesViewState extends ConsumerState<SalesView> {
                       child: StatCard(
                         icon: m.isCash ? Icons.payments : Icons.credit_card,
                         label: m.label,
-                        value: soles(summary.byMethod[m]!),
+                        value: context.money(summary.byMethod[m]!),
                       ),
                     ),
                 ],
@@ -109,14 +111,14 @@ class _SalesViewState extends ConsumerState<SalesView> {
               for (final p in payments)
                 Card(
                   child: ListTile(
-                    leading: const Icon(Icons.receipt, color: AppColors.blue),
-                    title: Text('Mesa ${p.tableId} · ${soles(p.total)}'),
+                    leading: Icon(Icons.receipt, color: AppColors.blue),
+                    title: Text('${p.placeLabel} · ${context.money(p.total)}'),
                     subtitle: Text(
                       '${p.method.label} · ${p.byName}'
                       '${p.at == null ? '' : ' · ${LimaTime.formatDateTime(p.at!)}'}',
                     ),
                     trailing: p.method.isCash && p.change > 0
-                        ? Text('Vuelto ${soles(p.change)}')
+                        ? Text('Vuelto ${context.money(p.change)}')
                         : null,
                     onTap: () => showOrderDetail(context, p.orderId),
                   ),
@@ -189,8 +191,8 @@ class _BoxCard extends StatelessWidget {
                     diff == 0
                         ? 'Cuadra'
                         : diff! > 0
-                        ? 'Sobran ${soles(diff)}'
-                        : 'Faltan ${soles(-diff)}',
+                        ? 'Sobran ${context.money(diff)}'
+                        : 'Faltan ${context.money(-diff)}',
                     tone: diff == 0 ? StatusTone.success : StatusTone.danger,
                   ),
               ],
@@ -198,16 +200,16 @@ class _BoxCard extends StatelessWidget {
             if (box.closed) ...[
               Text(
                 'Cerrada ${box.closedAt == null ? '' : LimaTime.formatDateTime(box.closedAt!)} por ${box.closedByName ?? '—'}',
-                style: const TextStyle(color: AppColors.inkMuted),
+                style: TextStyle(color: AppColors.inkMuted),
               ),
               const SizedBox(height: 6),
               Text(
-                'Fondo ${soles(box.initial)} · Efectivo ${soles(box.cashSales ?? 0)} · '
-                'Otros ${soles(box.otherSales ?? 0)} · Ingresos ${soles(box.income ?? 0)} · '
-                'Egresos ${soles(box.expenses ?? 0)} · ${box.salesCount ?? 0} ventas',
+                'Fondo ${context.money(box.initial)} · Efectivo ${context.money(box.cashSales ?? 0)} · '
+                'Otros ${context.money(box.otherSales ?? 0)} · Ingresos ${context.money(box.income ?? 0)} · '
+                'Egresos ${context.money(box.expenses ?? 0)} · ${box.salesCount ?? 0} ventas',
               ),
               Text(
-                'Esperado ${soles(box.expected ?? 0)} · Contado ${soles(box.counted ?? 0)}',
+                'Esperado ${context.money(box.expected ?? 0)} · Contado ${context.money(box.counted ?? 0)}',
               ),
               if (box.closeNotes.isNotEmpty) Text('Nota: ${box.closeNotes}'),
             ],

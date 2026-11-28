@@ -3,6 +3,10 @@
     <!-- Cámara: solo la usa la terminal de asistencia para leer QR. -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <!-- Ubicación: solo se consulta (primer plano) al registrar la entrada o salida. -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-feature android:name="android.hardware.location.gps" android:required="false" />
     <application
         android:label="granja_azul"
         android:name="${applicationName}"

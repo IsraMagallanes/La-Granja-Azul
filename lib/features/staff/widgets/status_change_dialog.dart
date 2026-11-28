@@ -4,6 +4,9 @@ import '../../../core/validators/validators.dart';
 import '../models/staff_member.dart';
 import '../models/staff_status.dart';
 import '../models/status_change.dart';
+import '../../../core/widgets/app_dialog.dart';
+import '../../../core/widgets/form_kit.dart';
+import '../../../core/widgets/app_dropdown.dart';
 
 /// Modal obligatorio para suspender, dar de baja o reactivar: exige el tipo de
 /// motivo, el motivo escrito y una confirmación explícita.
@@ -69,14 +72,16 @@ class _StatusChangeDialogState extends State<StatusChangeDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
+    return AppDialog(
+      icon: Icons.person_off_outlined,
+      tone: _reactivating ? AppDialogTone.normal : AppDialogTone.danger,
       title: Text(_title),
       content: SizedBox(
         width: 420,
         child: Form(
           key: _formKey,
           child: SingleChildScrollView(
-            child: Column(
+            child: FieldColumn(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -93,7 +98,7 @@ class _StatusChangeDialogState extends State<StatusChangeDialog> {
                 ),
                 const SizedBox(height: 16),
                 if (!_reactivating)
-                  DropdownButtonFormField<LeaveReason>(
+                  AppDropdown<LeaveReason>(
                     initialValue: _reason,
                     decoration: const InputDecoration(
                       labelText: 'Tipo de motivo',

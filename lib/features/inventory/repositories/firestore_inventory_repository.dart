@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../../../core/config/firestore_paths.dart';
@@ -15,6 +17,8 @@ class FirestoreInventoryRepository implements InventoryRepository {
   static const _purchases = 'compras';
   static const _recipes = 'recetas';
   static const _costs = 'costosInsumos';
+  static const _barcodes = 'codigosBarras';
+  static const _photos = 'insumoFotos';
 
   CollectionReference<Map<String, dynamic>> _col(String name) =>
       _db.collection(name);
@@ -79,16 +83,79 @@ class FirestoreInventoryRepository implements InventoryRepository {
   );
 
   @override
-  Future<void> createSupply(String name, SupplyUnit unit, int minStock) =>
-      _col(_supplies).add({
-        'nombre': name,
-        'unidad': unit.name,
-        'stock': 0,
-        'stockMinimo': minStock,
-        'activo': true,
+  Future<void> createSupply(
+    String name,
+    SupplyUnit unit,
+    int minStock, {
+    SupplyBarcodeData? barcode,
+    Uint8List? photo,
+  }) async {
+    final ref = _col(_supplies).doc();
+    final batch = _db.batch();
+    batch.set(ref, {
+      'nombre': name,
+      'unidad': unit.name,
+      'stock': 0,
+      'stockMinimo': minStock,
+      'activo': true,
+      'creadoEn': FieldValue.serverTimestamp(),
+      'actualizadoEn': FieldValue.serverTimestamp(),
+      if (barcode != null) ...{
+        'codigoBarras': barcode.code,
+        'origenNombre': barcode.nameSource,
+        if (barcode.imageSource != null) 'origenImagen': barcode.imageSource,
+      },
+    });
+    if (barcode != null) {
+      // El documento del código es único: si ya existe, el lote se rechaza.
+      batch.set(_col(_barcodes).doc(barcode.code), {
+        'insumoId': ref.id,
         'creadoEn': FieldValue.serverTimestamp(),
-        'actualizadoEn': FieldValue.serverTimestamp(),
       });
+    }
+    if (photo != null) batch.set(_photoDoc(ref.id), _photoData(photo));
+    try {
+      await batch.commit();
+    } on FirebaseException catch (e) {
+      if (barcode != null && e.code == 'permission-denied') {
+        final owner = await supplyIdForBarcode(barcode.code)
+            .catchError((_) => null);
+        if (owner != null) {
+          throw const AppFailure(
+            'Ese código de barras ya está registrado en otro insumo.',
+          );
+        }
+      }
+      rethrow;
+    }
+  }
+
+  DocumentReference<Map<String, dynamic>> _photoDoc(String id) =>
+      _col(_photos).doc(id);
+
+  Map<String, dynamic> _photoData(Uint8List jpeg) => {
+    'foto': Blob(jpeg),
+    'tipo': 'image/jpeg',
+    'actualizadoEn': FieldValue.serverTimestamp(),
+  };
+
+  @override
+  Future<String?> supplyIdForBarcode(String code) async =>
+      (await _col(_barcodes).doc(code).get()).data()?['insumoId'] as String?;
+
+  @override
+  Future<Uint8List?> fetchSupplyPhoto(String supplyId) async {
+    final photo = (await _photoDoc(supplyId).get()).data()?['foto'];
+    return photo is Blob ? photo.bytes : null;
+  }
+
+  @override
+  Future<void> saveSupplyPhoto(String supplyId, Uint8List jpeg) =>
+      _photoDoc(supplyId).set(_photoData(jpeg));
+
+  @override
+  Future<void> removeSupplyPhoto(String supplyId) =>
+      _photoDoc(supplyId).delete();
 
   @override
   Future<void> editSupply(

@@ -84,8 +84,12 @@ const ops = {
     tx.set(doc(d, 'pedidos', 'nuevo'), { mesaId: '2', meseroId: uid, meseroNombre: `Usuario ${uid}`,
       estado: 'abierto', revision: 0, cantidadDetalles: 0, detalleModificado: '',
       creadoEn: serverTimestamp(), actualizadoEn: serverTimestamp() });
-    tx.update(table, { pedidoActivo: 'nuevo' });
+    // Abrir un pedido ya no ocupa la mesa: se ocupa con el primer plato.
   }),
+  // Pedidos sin mesa / para llevar: los toman Mesero, Cajero, Admin y Superadmin.
+  'orders.special': (d, uid) => setDoc(doc(d, 'pedidos', 'tk-' + uid), { tipo: 'paraLlevar', mesaId: '', meseroId: uid,
+    meseroNombre: `Usuario ${uid}`, estado: 'abierto', revision: 0, cantidadDetalles: 0, detalleModificado: '',
+    creadoEn: serverTimestamp(), actualizadoEn: serverTimestamp() }),
   'orders.update': (d, uid) => runTransaction(d, async (tx) => {
     const ref = doc(d, 'pedidos', 'seed');
     const order = (await tx.get(ref)).data();
@@ -196,7 +200,7 @@ for (const cell of cells.filter((c) => ops[c.key])) {
 }
 
 // --------------------------------------------------- Asistencia como condición
-const OPERATIONAL = ['tables.read', 'orders.read', 'orders.create', 'orders.update',
+const OPERATIONAL = ['tables.read', 'orders.read', 'orders.create', 'orders.special', 'orders.update',
   'reservations.read', 'reservations.create', 'reservations.update', 'kitchen.update',
   'cashier.read', 'cashier.create', 'supplies.read', 'supplies.create', 'purchasing.read', 'utensils.read'];
 

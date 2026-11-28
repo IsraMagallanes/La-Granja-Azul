@@ -6,6 +6,7 @@ import '../../staff/controllers/staff_providers.dart';
 import '../../staff/models/staff_member.dart';
 import '../../users/models/app_user.dart';
 import '../controllers/attendance_providers.dart';
+import '../../../core/widgets/app_dropdown.dart';
 
 /// Asigna un horario al trabajador (en su ficha).
 class SchedulePicker extends ConsumerWidget {
@@ -22,7 +23,7 @@ class SchedulePicker extends ConsumerWidget {
     final current = schedules.any((s) => s.id == member.horarioId)
         ? member.horarioId
         : null;
-    return DropdownButtonFormField<String?>(
+    return AppDropdown<String?>(
       initialValue: current,
       decoration: const InputDecoration(labelText: 'Horario asignado'),
       items: [

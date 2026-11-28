@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 
 import '../../../core/time/lima_time.dart';
 import '../../../core/validators/validators.dart';
+import '../../../core/widgets/app_dialog.dart';
+import '../../../core/widgets/form_kit.dart';
+import '../../../core/widgets/app_dropdown.dart';
 
 class CorrectionInput {
   const CorrectionInput(this.fecha, this.tipo, this.motivo);
@@ -41,12 +44,13 @@ class _CorrectionRequestDialogState extends State<CorrectionRequestDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
+    return AppDialog(
+      icon: Icons.edit_calendar_outlined,
       title: const Text('Solicitar corrección'),
       content: Form(
         key: _formKey,
         child: SingleChildScrollView(
-          child: Column(
+          child: FieldColumn(
             mainAxisSize: MainAxisSize.min,
             children: [
               ListTile(
@@ -66,7 +70,7 @@ class _CorrectionRequestDialogState extends State<CorrectionRequestDialog> {
                   if (picked != null) setState(() => _date = picked);
                 },
               ),
-              DropdownButtonFormField<String>(
+              AppDropdown<String>(
                 initialValue: _tipo,
                 decoration: const InputDecoration(labelText: 'Qué corregir'),
                 items: const [

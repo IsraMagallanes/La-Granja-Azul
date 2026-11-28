@@ -40,6 +40,7 @@ class FakeUtensilRepository implements UtensilRepository {
     synced.add(staff);
     return 0;
   }
+
   @override
   Stream<Map<String, int>> watchCosts() {
     costsListened = true;

@@ -5,7 +5,12 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/page_scaffold.dart';
 import '../../../core/widgets/ui_kit.dart';
 import '../../admin/screens/dashboard_screen.dart' show orderTone;
+import '../../auth/controllers/auth_providers.dart';
+import '../../auth/models/session_state.dart';
 import '../controllers/order_providers.dart';
+import '../models/restaurant_order.dart';
+import '../services/order_policy.dart';
+import '../widgets/operation_button.dart';
 import '../widgets/order_async_view.dart';
 import '../widgets/order_detail.dart';
 
@@ -22,6 +27,29 @@ class OrdersScreen extends ConsumerWidget {
             title: 'Pedidos',
             subtitle: 'Toca un pedido para ver su detalle.',
           ),
+          // Compras al momento y pedidos para recoger: no usan ninguna mesa.
+          if (ref.watch(sessionProvider).value case final Authenticated s
+              when OrderPolicy.canOpenTakeaway(s.user))
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final kind in [OrderKind.sinMesa, OrderKind.paraLlevar])
+                    OperationButton(
+                      key: ValueKey('new-${kind.name}'),
+                      label: kind.label,
+                      onPressed: () async {
+                        final id = await ref
+                            .read(orderServiceProvider)
+                            .openTakeaway(kind, s.user.uid);
+                        if (context.mounted) await showOrderDetail(context, id);
+                      },
+                    ),
+                ],
+              ),
+            ),
           if (orders.isEmpty)
             const StateMessage(
               icon: Icons.receipt_long,
@@ -36,12 +64,17 @@ class OrdersScreen extends ConsumerWidget {
                     horizontal: 16,
                     vertical: 6,
                   ),
-                  leading: const CircleAvatar(
+                  leading: CircleAvatar(
                     backgroundColor: AppColors.blueSoft,
-                    child: Icon(Icons.receipt_long, color: AppColors.blue),
+                    child: Icon(
+                      order.kind.hasTable
+                          ? Icons.receipt_long
+                          : Icons.shopping_bag_outlined,
+                      color: AppColors.blue,
+                    ),
                   ),
                   title: Text(
-                    'Mesa ${order.tableId}',
+                    order.placeLabel,
                     style: const TextStyle(fontWeight: FontWeight.w700),
                   ),
                   subtitle: Text(

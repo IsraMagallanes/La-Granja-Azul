@@ -82,6 +82,17 @@ class StaffService {
       throw const AppFailure('No puedes asignar ese rol.');
     }
     _ensureValid(draft);
+    // Corrección de documento: el número nuevo no puede pertenecer a otro
+    // trabajador (activo o dado de baja). El uid no cambia.
+    final newNumber = draft.documentoNormalizado;
+    if (newNumber != current.documento) {
+      if (await _staff.documentExists(newNumber)) {
+        throw const AppFailure(
+          'Ese documento ya está asignado a otro trabajador (activo o dado de baja).',
+        );
+      }
+      await _ensureRestrictionCanFollow(actor, current.documento, newNumber);
+    }
     await _staff.update(current, draft, actor: actor);
   }
 
@@ -132,6 +143,30 @@ class StaffService {
   ) async {
     _ensureCanManage(actor, target);
     await _staff.assignSchedule(target, scheduleId, actor: actor);
+  }
+
+  /// La restricción de recontratación va con la persona: si el documento
+  /// anterior tiene una, solo el Superadmin puede corregirlo (la traslada al
+  /// nuevo conservando el historial) y el nuevo no puede tener otra propia.
+  Future<void> _ensureRestrictionCanFollow(
+    AppUser actor,
+    String oldNumber,
+    String newNumber,
+  ) async {
+    if (await _restrictions.find(oldNumber) == null) return;
+    if (actor.role != UserRole.superadmin) {
+      throw const AppFailure(
+        'El documento actual tiene una restricción de recontratación. '
+        'Solo el Superadmin puede corregirlo para trasladarla sin perder su '
+        'historial.',
+      );
+    }
+    if (await _restrictions.find(newNumber) != null) {
+      throw const AppFailure(
+        'El documento nuevo ya tiene su propia restricción de recontratación; '
+        'no se puede trasladar otra encima.',
+      );
+    }
   }
 
   void _ensureValid(StaffDraft draft) {

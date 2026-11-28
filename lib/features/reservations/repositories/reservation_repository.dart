@@ -18,6 +18,8 @@ abstract interface class ReservationRepository {
   Future<void> cancel(String id, String reason);
   Future<void> markNoShow(String id);
 
-  /// Marca la reserva como cumplida enlazándola al pedido abierto.
-  Future<void> seat(String id, String orderId);
+  /// Los clientes llegaron: en UNA sola transacción abre el pedido de la mesa
+  /// y deja la reserva como cumplida enlazada a él. Si algo falla no se crea
+  /// el pedido ni cambia la reserva. Devuelve el id del pedido.
+  Future<String> seatWithOrder(String id, {required String waiterUid});
 }

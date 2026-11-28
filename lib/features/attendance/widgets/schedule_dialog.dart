@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../models/schedule.dart';
+import '../../../core/widgets/app_dialog.dart';
+import '../../../core/widgets/form_kit.dart';
 
 class ScheduleInput {
   const ScheduleInput({
@@ -104,12 +106,13 @@ class _ScheduleDialogState extends State<ScheduleDialog> {
   Widget build(BuildContext context) {
     final nocturno =
         Schedule.parseMinutes(_fin)! <= Schedule.parseMinutes(_inicio)!;
-    return AlertDialog(
+    return AppDialog(
+      icon: Icons.schedule,
       title: Text(widget.existing == null ? 'Nuevo horario' : 'Editar horario'),
       content: SizedBox(
         width: 420,
         child: SingleChildScrollView(
-          child: Column(
+          child: FieldColumn(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [

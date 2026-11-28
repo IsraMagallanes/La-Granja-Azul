@@ -94,7 +94,12 @@
         "mesero"
       ],
       "delete": [],
-      "special": []
+      "special": [
+        "superadmin",
+        "admin",
+        "mesero",
+        "cajero"
+      ]
     },
     "reservations": {
       "read": [

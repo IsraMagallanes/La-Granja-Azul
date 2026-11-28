@@ -5,15 +5,27 @@ import 'motion.dart';
 
 /// Color de una etiqueta de estado (Activo, Pendiente, Cancelado…).
 enum StatusTone {
-  success(AppColors.successBg, AppColors.successFg),
-  warning(AppColors.warnBg, AppColors.warnFg),
-  danger(AppColors.dangerBg, AppColors.dangerFg),
-  info(AppColors.infoBg, AppColors.infoFg),
-  neutral(AppColors.neutralBg, AppColors.neutralFg);
+  success,
+  warning,
+  danger,
+  info,
+  neutral;
 
-  const StatusTone(this.background, this.foreground);
-  final Color background;
-  final Color foreground;
+  Color get background => switch (this) {
+    success => AppColors.successBg,
+    warning => AppColors.warnBg,
+    danger => AppColors.dangerBg,
+    info => AppColors.infoBg,
+    neutral => AppColors.neutralBg,
+  };
+
+  Color get foreground => switch (this) {
+    success => AppColors.successFg,
+    warning => AppColors.warnFg,
+    danger => AppColors.dangerFg,
+    info => AppColors.infoFg,
+    neutral => AppColors.neutralFg,
+  };
 }
 
 /// Etiqueta de estado redondeada, como las de las tablas de la referencia.
@@ -57,37 +69,131 @@ class StatCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: AppColors.blueSoft,
-                borderRadius: BorderRadius.circular(12),
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: AppColors.line),
+        boxShadow: [
+          BoxShadow(
+            color: AppColors.navy.withValues(alpha: .06),
+            blurRadius: 18,
+            offset: const Offset(0, 8),
+          ),
+        ],
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 52,
+            height: 52,
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [AppColors.blue, AppColors.blueDark],
               ),
-              child: Icon(icon, color: AppColors.blue, size: 28),
+              borderRadius: BorderRadius.circular(15),
+              boxShadow: [
+                BoxShadow(
+                  color: AppColors.blue.withValues(alpha: .35),
+                  blurRadius: 12,
+                  offset: const Offset(0, 6),
+                ),
+              ],
             ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    label,
-                    overflow: TextOverflow.ellipsis,
-                    style: text.bodyMedium?.copyWith(color: AppColors.inkMuted),
+            child: Icon(icon, color: AppColors.white, size: 26),
+          ),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  overflow: TextOverflow.ellipsis,
+                  style: text.bodyMedium?.copyWith(
+                    color: AppColors.inkMuted,
+                    fontWeight: FontWeight.w600,
                   ),
-                  Text(
-                    value,
-                    style: text.headlineSmall?.copyWith(
-                      fontWeight: FontWeight.w800,
-                    ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  value,
+                  style: text.headlineMedium?.copyWith(
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.heading,
+                    height: 1.1,
                   ),
-                ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Banner de bienvenida de los paneles: azul marino con un anillo decorativo y
+/// el título en blanco. Sin imágenes: el plato es de la pantalla de acceso.
+class WelcomeBanner extends StatelessWidget {
+  const WelcomeBanner({super.key, required this.title, required this.subtitle});
+
+  final String title;
+  final String subtitle;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(20),
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 26),
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [AppColors.navyDeep, AppColors.navy, AppColors.blueDark],
+          ),
+        ),
+        child: Stack(
+          children: [
+            Positioned(
+              right: -60,
+              top: -90,
+              child: Container(
+                width: 240,
+                height: 240,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: AppColors.white.withValues(alpha: .08),
+                    width: 28,
+                  ),
+                ),
               ),
+            ),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: text.headlineSmall?.copyWith(
+                    color: AppColors.white,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  subtitle,
+                  style: text.bodyMedium?.copyWith(
+                    color: AppColors.white.withValues(alpha: .78),
+                  ),
+                ),
+              ],
             ),
           ],
         ),
@@ -110,28 +216,49 @@ class PanelCard extends StatelessWidget {
   final Widget? trailing;
 
   @override
-  Widget build(BuildContext context) => Card(
-    child: Padding(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  title,
-                  style: Theme.of(context).textTheme.titleMedium
-                      ?.copyWith(fontWeight: FontWeight.w700),
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.all(20),
+    decoration: BoxDecoration(
+      color: AppColors.surface,
+      borderRadius: BorderRadius.circular(18),
+      border: Border.all(color: AppColors.line),
+      boxShadow: [
+        BoxShadow(
+          color: AppColors.navy.withValues(alpha: .05),
+          blurRadius: 16,
+          offset: const Offset(0, 6),
+        ),
+      ],
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Container(
+              width: 4,
+              height: 20,
+              decoration: BoxDecoration(
+                color: AppColors.blue,
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                title,
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.heading,
                 ),
               ),
-              ?trailing,
-            ],
-          ),
-          const SizedBox(height: 12),
-          child,
-        ],
-      ),
+            ),
+            ?trailing,
+          ],
+        ),
+        const SizedBox(height: 16),
+        child,
+      ],
     ),
   );
 }
@@ -152,7 +279,7 @@ class FilterPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Interactive(
     child: Material(
-      color: selected ? AppColors.blue : AppColors.white,
+      color: selected ? AppColors.blue : AppColors.surface,
       shape: StadiumBorder(
         side: BorderSide(color: selected ? AppColors.blue : AppColors.line),
       ),

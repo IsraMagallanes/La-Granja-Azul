@@ -1,3 +1,5 @@
+import '../../../core/format/money.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -154,7 +156,11 @@ class _OpenBoxPanel extends ConsumerWidget {
             ])
               SizedBox(
                 width: 210,
-                child: StatCard(icon: icon, label: label, value: soles(value)),
+                child: StatCard(
+                  icon: icon,
+                  label: label,
+                  value: context.money(value),
+                ),
               ),
           ],
         ),
@@ -223,7 +229,7 @@ class _OpenBoxPanel extends ConsumerWidget {
                           '${m.byName}${m.at == null ? '' : ' · ${LimaTime.formatTime(m.at!)}'}',
                         ),
                         trailing: Text(
-                          '${m.type == MovementType.egreso ? '−' : '+'}${soles(m.amount)}',
+                          '${m.type == MovementType.egreso ? '−' : '+'}${context.money(m.amount)}',
                           style: const TextStyle(fontWeight: FontWeight.w800),
                         ),
                       ),

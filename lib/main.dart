@@ -29,6 +29,9 @@ import 'features/menu/repositories/firestore_menu_repository.dart';
 
 import 'features/auth/controllers/auth_providers.dart';
 import 'features/auth/repositories/firebase_auth_repository.dart';
+import 'features/identity/controllers/identity_providers.dart';
+import 'features/settings/controllers/settings_providers.dart';
+import 'features/settings/repositories/preferences_repository.dart';
 import 'features/staff/controllers/staff_providers.dart';
 import 'features/staff/repositories/firebase_staff_account_creator.dart';
 import 'features/staff/repositories/firestore_restriction_repository.dart';
@@ -46,6 +49,9 @@ Future<void> main() async {
   runApp(
     ProviderScope(
       overrides: [
+        identitySessionTokenProvider.overrideWithValue(
+          () async => FirebaseAuth.instance.currentUser?.getIdToken(),
+        ),
         tableRepositoryProvider.overrideWithValue(
           FirestoreTableRepository(firestore),
         ),
@@ -75,6 +81,9 @@ Future<void> main() async {
         ),
         authRepositoryProvider.overrideWithValue(
           FirebaseAuthRepository(FirebaseAuth.instance),
+        ),
+        preferencesRepositoryProvider.overrideWithValue(
+          FirestorePreferencesRepository(firestore),
         ),
         userRepositoryProvider.overrideWithValue(
           FirestoreUserRepository(firestore),

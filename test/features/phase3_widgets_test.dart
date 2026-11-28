@@ -53,6 +53,7 @@ void main() {
       );
       expect(confirm.onPressed, isNull);
 
+      await tester.ensureVisible(find.byType(CheckboxListTile));
       await tester.tap(find.byType(CheckboxListTile));
       await tester.pump();
       confirm = tester.widget<FilledButton>(

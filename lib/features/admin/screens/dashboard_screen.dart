@@ -36,19 +36,22 @@ class DashboardScreen extends ConsumerWidget {
         .length;
     final open = orders?.where((o) => o.status == OrderStatus.abierto).length;
     final active = tables?.where((t) => t.active).toList();
-    final occupied = active?.where((t) => t.occupied).length;
-    final text = Theme.of(context).textTheme;
+    // Una mesa unida cuenta como ocupada cuando lo está la principal de su grupo.
+    final byId = {for (final t in tables ?? const []) t.id: t};
+    final occupied = active
+        ?.where(
+          (t) =>
+              t.occupied ||
+              (t.isJoined && (byId[t.joinedTo]?.occupied ?? false)),
+        )
+        .length;
 
     return PageBody(
       child: ListView(
         children: [
-          Text(
-            'Bienvenido, ${user.nombre}',
-            style: text.headlineSmall?.copyWith(fontWeight: FontWeight.w800),
-          ),
-          Text(
-            '${user.role.label} · resumen general del restaurante',
-            style: text.bodyMedium?.copyWith(color: AppColors.inkMuted),
+          WelcomeBanner(
+            title: 'Bienvenido, ${user.nombre}',
+            subtitle: '${user.role.label} · resumen general del restaurante',
           ),
           const SizedBox(height: 20),
           LayoutBuilder(
@@ -93,7 +96,7 @@ class DashboardScreen extends ConsumerWidget {
           PanelCard(
             title: 'Últimos pedidos',
             child: orders == null || orders.isEmpty
-                ? const Text(
+                ? Text(
                     'Aún no hay pedidos para mostrar.',
                     style: TextStyle(color: AppColors.inkMuted),
                   )
@@ -101,7 +104,7 @@ class DashboardScreen extends ConsumerWidget {
                     scrollDirection: Axis.horizontal,
                     child: DataTable(
                       columns: const [
-                        DataColumn(label: Text('Mesa')),
+                        DataColumn(label: Text('Lugar')),
                         DataColumn(label: Text('Responsable')),
                         DataColumn(label: Text('Productos'), numeric: true),
                         DataColumn(label: Text('Estado')),
@@ -110,7 +113,7 @@ class DashboardScreen extends ConsumerWidget {
                         for (final o in orders.take(5))
                           DataRow(
                             cells: [
-                              DataCell(Text(o.tableId)),
+                              DataCell(Text(o.placeLabel)),
                               DataCell(Text(o.waiterName)),
                               DataCell(Text('${o.itemCount}')),
                               DataCell(

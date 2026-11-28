@@ -1,7 +1,7 @@
 // Reglas de gestión de personal, bajas, restricciones y auditoría.
 const { test, before, after, beforeEach } = require('node:test');
 const { assertSucceeds, assertFails } = require('@firebase/rules-unit-testing');
-const { doc, setDoc, getDoc, writeBatch, serverTimestamp } = require('firebase/firestore');
+const { doc, setDoc, getDoc, updateDoc, writeBatch, serverTimestamp } = require('firebase/firestore');
 const { createEnv, staff } = require('./support');
 
 let env;
@@ -117,9 +117,175 @@ test('nadie se edita a sí mismo', async () => {
   await assertFails(editBatch(as('mesero'), 'mesero', 'mesero', { celular: '911111111' }).commit());
 });
 
-test('documento y correo no se pueden modificar', async () => {
-  await assertFails(editBatch(as('admin'), 'admin', 'mesero', { numeroDocumento: '99999999' }).commit());
+test('el correo no se puede modificar', async () => {
   await assertFails(editBatch(as('admin'), 'admin', 'mesero', { email: 'otro@granja.pe' }).commit());
+});
+
+/** Corrección del documento: ficha + índice nuevo + liberación del anterior. */
+function documentFix(db, actor, uid, { tipo = 'dni', numero, old, createIndex = true, release = true } = {}) {
+  const b = writeBatch(db);
+  b.set(doc(db, 'auditoria/d1'), {
+    accion: 'editar_trabajador', actorUid: actor, actorNombre: 'X', objetivo: uid,
+    campos: ['tipoDocumento', 'numeroDocumento'], creadoEn: serverTimestamp(),
+  });
+  b.update(doc(db, `usuarios/${uid}`), {
+    tipoDocumento: tipo, numeroDocumento: numero, actualizadoEn: serverTimestamp(), ultimaAuditoriaId: 'd1',
+  });
+  if (createIndex) b.set(doc(db, `documentos/${numero}`), { uid, creadoEn: serverTimestamp() });
+  if (release && old) b.delete(doc(db, `documentos/${old}`));
+  return b;
+}
+
+test('corregir el documento: conserva el uid, crea el índice nuevo y libera el anterior', async () => {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), 'asistencias/a1'), { uid: 'mesero', entrada: new Date() });
+  });
+  await assertSucceeds(documentFix(as('admin'), 'admin', 'mesero', { numero: '70123456', old: '44444444' }).commit());
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    const u = await getDoc(doc(db, 'usuarios/mesero'));
+    if (u.data().numeroDocumento !== '70123456') throw new Error('documento no actualizado');
+    if (!(await getDoc(doc(db, 'documentos/70123456'))).exists()) throw new Error('falta índice nuevo');
+    if ((await getDoc(doc(db, 'documentos/44444444'))).exists()) throw new Error('índice anterior sin liberar');
+    if ((await getDoc(doc(db, 'asistencias/a1'))).data().uid !== 'mesero') throw new Error('asistencia desligada');
+  });
+  // El número liberado puede usarse para otro trabajador.
+  await assertSucceeds(altaBatch(as('admin'), 'admin', 'n9', { numeroDocumento: '44444444' }).commit());
+});
+
+test('corregir el documento: de DNI a carné de extranjería', () =>
+  assertSucceeds(documentFix(as('admin'), 'admin', 'mesero', { tipo: 'ce', numero: 'X12345678', old: '44444444' }).commit()));
+
+test('corregir el documento: número de otro trabajador (activo o de baja) se rechaza', async () => {
+  await assertFails(documentFix(as('admin'), 'admin', 'mesero', { numero: '55555555', old: '44444444', createIndex: false }).commit());
+  await assertFails(documentFix(as('admin'), 'admin', 'mesero', { numero: '55555555', old: '44444444' }).commit());
+});
+
+test('corregir el documento: formato inválido o sin índice nuevo se rechaza', async () => {
+  await assertFails(documentFix(as('admin'), 'admin', 'mesero', { numero: '1234', old: '44444444' }).commit());
+  await assertFails(documentFix(as('admin'), 'admin', 'mesero', { tipo: 'dni', numero: 'ABC12345', old: '44444444' }).commit());
+  await assertFails(documentFix(as('admin'), 'admin', 'mesero', { numero: '70123456', old: '44444444', createIndex: false }).commit());
+});
+
+test('corregir el documento: el índice a nombre de otro trabajador no se puede robar', async () => {
+  const db = as('admin');
+  const b = documentFix(db, 'admin', 'mesero', { numero: '70123456', old: '44444444', createIndex: false });
+  b.set(doc(db, 'documentos/70123456'), { uid: 'admin2', creadoEn: serverTimestamp() });
+  await assertFails(b.commit());
+});
+
+test('el índice de un documento solo se libera al corregir al trabajador', async () => {
+  const db = as('admin');
+  const solo = writeBatch(db);
+  solo.delete(doc(db, 'documentos/44444444'));
+  await assertFails(solo.commit());
+  const baja = writeBatch(db);
+  baja.delete(doc(db, 'documentos/55555555'));
+  await assertFails(baja.commit());
+});
+
+/** Restricción previa sobre el documento del mesero (44444444), creada con reglas desactivadas. */
+async function seedRestriction(numero = '44444444', extra = {}) {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await setDoc(doc(db, `restricciones/${numero}`), {
+      estado: 'activa', establecidaPor: 'otro-super', actualizadoEn: new Date(), revisarEn: '2027-01-01', ultimaAuditoriaId: 'x', ...extra,
+    });
+    await setDoc(doc(db, `restricciones/${numero}/privado/detalle`), {
+      justificacion: 'Justificación original', actorUid: 'otro-super', actualizadoEn: new Date(),
+    });
+  });
+}
+
+/** Corrección con traslado de la restricción (solo Superadmin). */
+function fixWithMove(db, actor, { uid = 'mesero', numero = '70123456', old = '44444444', move = true, mark = true } = {}) {
+  const b = documentFix(db, actor, uid, { numero, old });
+  if (move) {
+    b.set(doc(db, 'auditoria/t1'), { accion: 'trasladar_restriccion', actorUid: actor, actorNombre: 'X', objetivo: numero, campos: ['migradaDesde'], creadoEn: serverTimestamp() });
+    b.set(doc(db, `restricciones/${numero}`), {
+      estado: 'activa', establecidaPor: actor, actualizadoEn: serverTimestamp(), revisarEn: '2027-01-01', migradaDesde: old, ultimaAuditoriaId: 't1',
+    });
+    b.set(doc(db, `restricciones/${numero}/privado/detalle`), { justificacion: 'Justificación original', actorUid: actor, actualizadoEn: serverTimestamp() });
+  }
+  if (mark) {
+    b.set(doc(db, 'auditoria/t2'), { accion: 'trasladar_restriccion', actorUid: actor, actorNombre: 'X', objetivo: old, campos: ['reemplazadaPor'], creadoEn: serverTimestamp() });
+    b.update(doc(db, `restricciones/${old}`), { reemplazadaPor: numero, actualizadoEn: serverTimestamp(), ultimaAuditoriaId: 't2' });
+  }
+  return b;
+}
+
+test('restricción: un Admin no corrige el documento de quien tiene restricción', async () => {
+  await seedRestriction();
+  await assertFails(documentFix(as('admin'), 'admin', 'mesero', { numero: '70123456', old: '44444444' }).commit());
+});
+
+test('restricción: el Superadmin corrige y la traslada; el historial se conserva', async () => {
+  await seedRestriction();
+  await assertSucceeds(fixWithMove(as('super'), 'super').commit());
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    const old = (await getDoc(doc(db, 'restricciones/44444444'))).data();
+    const nuevo = (await getDoc(doc(db, 'restricciones/70123456'))).data();
+    if (old.reemplazadaPor !== '70123456') throw new Error('anterior sin marcar');
+    if (old.establecidaPor !== 'otro-super') throw new Error('se perdió el autor original');
+    if (old.estado !== 'activa') throw new Error('se alteró el estado histórico');
+    if (nuevo.migradaDesde !== '44444444' || nuevo.estado !== 'activa') throw new Error('nueva restricción incorrecta');
+    const detalle = (await getDoc(doc(db, 'restricciones/44444444/privado/detalle'))).data();
+    if (detalle.justificacion !== 'Justificación original') throw new Error('justificación anterior alterada');
+    const copia = (await getDoc(doc(db, 'restricciones/70123456/privado/detalle'))).data();
+    if (copia.justificacion !== 'Justificación original') throw new Error('justificación no trasladada');
+  });
+});
+
+test('restricción: el Superadmin no puede corregir sin trasladarla ni dejarla sin marcar', async () => {
+  await seedRestriction();
+  await assertFails(documentFix(as('super'), 'super', 'mesero', { numero: '70123456', old: '44444444' }).commit());
+  await assertFails(fixWithMove(as('super'), 'super', { mark: false }).commit());
+  await assertFails(fixWithMove(as('super'), 'super', { move: false }).commit());
+});
+
+test('restricción: no se duplica si el documento nuevo ya tiene la suya', async () => {
+  await seedRestriction();
+  await seedRestriction('70123456');
+  await assertFails(fixWithMove(as('super'), 'super').commit());
+});
+
+test('restricción: un documento sin restricción se corrige sin tocar las ajenas', async () => {
+  await seedRestriction('99999999');
+  await assertSucceeds(documentFix(as('admin'), 'admin', 'mesero', { numero: '70123456', old: '44444444' }).commit());
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const r = (await getDoc(doc(ctx.firestore(), 'restricciones/99999999'))).data();
+    if (r.reemplazadaPor !== undefined) throw new Error('restricción ajena alterada');
+  });
+});
+
+test('restricción: un Admin no puede marcar una restricción como reemplazada', async () => {
+  await seedRestriction();
+  await assertFails(updateDoc(doc(as('admin'), 'restricciones/44444444'), { reemplazadaPor: '1', actualizadoEn: serverTimestamp(), ultimaAuditoriaId: 'x' }));
+});
+
+test('la edición del documento exige rol autorizado y respeta la jerarquía', async () => {
+  await assertFails(documentFix(as('mesero'), 'mesero', 'mesero', { numero: '70123456', old: '44444444' }).commit());
+  await assertSucceeds(documentFix(as('super'), 'super', 'admin2', { numero: '70123456', old: '33333333', release: false }).commit());
+});
+
+test('corregir el documento no permite tocar campos protegidos en el mismo lote', async () => {
+  for (const extra of [{ estado: 'baja' }, { activo: false }, { email: 'otro@granja.pe' }, { creadoPor: 'admin' }, { uid: 'otro' }, { rol: 'admin' }]) {
+    const db = as('admin');
+    const b = documentFix(db, 'admin', 'mesero', { numero: '70123456', old: '44444444' });
+    b.update(doc(db, 'usuarios/mesero'), extra);
+    await assertFails(b.commit());
+  }
+});
+
+test('un índice de documento no se puede reasignar a otro trabajador', async () => {
+  await assertFails(setDoc(doc(as('admin'), 'documentos/44444444'), { uid: 'admin2', creadoEn: serverTimestamp() }));
+  await assertFails(setDoc(doc(as('super'), 'documentos/44444444'), { uid: 'admin2', creadoEn: serverTimestamp() }));
+});
+
+test('corregir el documento: mismas restricciones de jerarquía que cualquier edición', async () => {
+  await assertFails(documentFix(as('admin'), 'admin', 'admin2', { numero: '70123456', old: '33333333', release: false }).commit());
+  await assertFails(documentFix(as('mesero'), 'mesero', 'mesero', { numero: '70123456', old: '44444444' }).commit());
 });
 
 test('la edición sin auditoría se rechaza', () =>
@@ -297,4 +463,58 @@ test('activación: nadie activa a otro y un inactivo no se activa', async () => 
   await assertFails(updateDoc(doc(as('otro'), 'usuarios/mesero'), { activadoEn: serverTimestamp() }));
   await assertFails(updateDoc(doc(as('admin'), 'usuarios/mesero'), { activadoEn: serverTimestamp() }));
   await assertFails(updateDoc(doc(as('baja'), 'usuarios/baja'), { activadoEn: serverTimestamp() }));
+});
+
+// --- Preferencias personales (tema, idioma, país y moneda) ---
+
+const prefs = (over = {}) => ({ tema: 'oscuro', idioma: 'en', pais: 'US', moneda: 'USD', ...over });
+
+test('preferencias: cada cuenta guarda las suyas y las vuelve a leer', async () => {
+  await assertSucceeds(updateDoc(doc(as('mesero'), 'usuarios/mesero'), { preferencias: prefs() }));
+  const snap = await getDoc(doc(as('mesero'), 'usuarios/mesero'));
+  require('node:assert').deepEqual(snap.data().preferencias, prefs());
+  // Cambiarlas de nuevo también está permitido (no es de un solo uso).
+  await assertSucceeds(updateDoc(doc(as('mesero'), 'usuarios/mesero'), { preferencias: prefs({ tema: 'claro' }) }));
+});
+
+test('preferencias: también las guardan admin y superadmin en su propio perfil', async () => {
+  await assertSucceeds(updateDoc(doc(as('admin'), 'usuarios/admin'), { preferencias: prefs() }));
+  await assertSucceeds(updateDoc(doc(as('super'), 'usuarios/super'), { preferencias: prefs() }));
+});
+
+test('preferencias: nadie modifica las de otra cuenta, ni siquiera un admin', async () => {
+  await assertFails(updateDoc(doc(as('admin'), 'usuarios/mesero'), { preferencias: prefs() }));
+  await assertFails(updateDoc(doc(as('super'), 'usuarios/mesero'), { preferencias: prefs() }));
+  await assertFails(updateDoc(doc(as('mesero'), 'usuarios/admin'), { preferencias: prefs() }));
+});
+
+test('preferencias: valores y claves fuera del catálogo se rechazan', async () => {
+  const upd = (p) => updateDoc(doc(as('mesero'), 'usuarios/mesero'), { preferencias: p });
+  await assertFails(upd(prefs({ tema: 'neon' })));
+  await assertFails(upd(prefs({ idioma: 'fr' })));
+  await assertFails(upd(prefs({ pais: 'BR' })));
+  await assertFails(upd(prefs({ moneda: 'BTC' })));
+  await assertFails(upd(prefs({ extra: 'x' })));
+  await assertFails(upd({ tema: 'claro' }));
+  await assertFails(upd('claro'));
+});
+
+test('preferencias: no sirven para tocar rol, estado ni otros campos', async () => {
+  const ref = () => doc(as('mesero'), 'usuarios/mesero');
+  await assertFails(updateDoc(ref(), { preferencias: prefs(), rol: 'admin' }));
+  await assertFails(updateDoc(ref(), { preferencias: prefs(), activo: true, estado: 'activo', puedeRegularizar: true }));
+  await assertFails(updateDoc(ref(), { rol: 'admin' }));
+});
+
+test('preferencias: exigen correo verificado y perfil activo', async () => {
+  await assertFails(updateDoc(doc(asUnverified('mesero'), 'usuarios/mesero'), { preferencias: prefs() }));
+  await assertFails(updateDoc(doc(as('baja'), 'usuarios/baja'), { preferencias: prefs() }));
+});
+
+test('preferencias: quedan guardadas en el perfil del propio trabajador', async () => {
+  await assertSucceeds(updateDoc(doc(as('mesero'), 'usuarios/mesero'), { preferencias: prefs() }));
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const snap = await getDoc(doc(ctx.firestore(), 'usuarios/mesero'));
+    require('node:assert').ok(snap.data().preferencias);
+  });
 });

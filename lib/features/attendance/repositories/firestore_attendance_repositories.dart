@@ -5,6 +5,7 @@ import '../../audit/models/audit_entry.dart';
 import '../../audit/repositories/firestore_audit.dart';
 import '../../users/models/app_user.dart';
 import '../models/attendance_models.dart';
+import '../models/location_models.dart';
 import '../models/schedule.dart';
 import 'attendance_repositories.dart';
 
@@ -112,11 +113,22 @@ class FirestoreQrScanRepository implements QrScanRepository {
   }
 
   @override
+  Future<AttendanceLocationConfig?> fetchLocationConfig() async {
+    final snap = await _col(
+      _db,
+      FirestorePaths.configuracion,
+    ).doc(FirestorePaths.configAsistencia).get();
+    final data = snap.data();
+    return data == null ? null : AttendanceLocationConfig.fromMap(data);
+  }
+
+  @override
   Future<DateTime> commit({
     required QrToken token,
     required String uid,
     required PunchType type,
     required AttendanceState? state,
+    LocationRecord? location,
   }) async {
     final stateRef = _col(_db, FirestorePaths.estadoAsistencia).doc(uid);
     final records = _col(_db, FirestorePaths.asistencias);
@@ -135,6 +147,7 @@ class FirestoreQrScanRepository implements QrScanRepository {
         'origen': AttendanceOrigin.qr.value,
         'tokenId': token.id,
         'regularizada': false,
+        if (location != null) 'ubicacionEntrada': location.toMap(),
       });
       batch.set(stateRef, {
         'abierta': true,
@@ -147,6 +160,7 @@ class FirestoreQrScanRepository implements QrScanRepository {
       batch.update(records.doc(recordId), {
         'salida': FieldValue.serverTimestamp(),
         'salidaTokenId': token.id,
+        if (location != null) 'ubicacionSalida': location.toMap(),
       });
       batch.set(stateRef, {
         'abierta': false,
@@ -176,6 +190,86 @@ class FirestoreAttendanceAdminRepository implements AttendanceAdminRepository {
           .orderBy('entrada', descending: true)
           .snapshots()
           .map(_records);
+
+  @override
+  Stream<AttendanceLocationConfig?> watchLocationConfig() =>
+      _col(_db, FirestorePaths.configuracion)
+          .doc(FirestorePaths.configAsistencia)
+          .snapshots()
+          .map(
+            (d) => d.data() == null
+                ? null
+                : AttendanceLocationConfig.fromMap(d.data()!),
+          );
+
+  @override
+  Future<void> saveLocationConfig(
+    AppUser actor,
+    AttendanceLocationConfig config,
+  ) async {
+    final ref = _col(
+      _db,
+      FirestorePaths.configuracion,
+    ).doc(FirestorePaths.configAsistencia);
+    final batch = _db.batch();
+    final auditId = addAuditEntry(
+      _db,
+      batch,
+      actor: actor,
+      accion: AuditAction.configurarUbicacion,
+      objetivo: 'ubicacion-asistencia',
+      campos: const ['latitud', 'longitud', 'radioM'],
+    );
+    batch.set(ref, {
+      ...config.toMap(),
+      'actualizadoEn': FieldValue.serverTimestamp(),
+      'ultimaAuditoriaId': auditId,
+    });
+    await batch.commit();
+  }
+
+  @override
+  Stream<List<AttendanceRecord>> watchOpenWithLocation() =>
+      _col(_db, FirestorePaths.asistencias)
+          .where('salida', isNull: true)
+          .snapshots()
+          .map(
+            (s) => [
+              for (final r in _records(s))
+                if (r.ubicacionEntrada != null) r,
+            ],
+          );
+
+  @override
+  Future<int> purgeLocationsBefore(DateTime cutoff) async {
+    var purged = 0;
+    Timestamp? after;
+    while (true) {
+      var query = _col(_db, FirestorePaths.asistencias)
+          .where('entrada', isLessThan: Timestamp.fromDate(cutoff))
+          .orderBy('entrada');
+      if (after != null) query = query.startAfter([after]);
+      final snap = await query.limit(300).get();
+      if (snap.docs.isEmpty) return purged;
+      final batch = _db.batch();
+      var inBatch = 0;
+      for (final d in snap.docs) {
+        final data = d.data();
+        final entry = data.containsKey('ubicacionEntrada');
+        final exit = data.containsKey('ubicacionSalida');
+        if (!entry && !exit) continue;
+        batch.update(d.reference, {
+          if (entry) 'ubicacionEntrada': FieldValue.delete(),
+          if (exit) 'ubicacionSalida': FieldValue.delete(),
+        });
+        inBatch++;
+      }
+      if (inBatch > 0) await batch.commit();
+      purged += inBatch;
+      if (snap.docs.length < 300) return purged;
+      after = snap.docs.last.data()['entrada'] as Timestamp;
+    }
+  }
 
   @override
   Stream<List<Schedule>> watchSchedules() => _col(_db, FirestorePaths.horarios)
@@ -320,4 +414,3 @@ class FirestoreAttendanceAdminRepository implements AttendanceAdminRepository {
     await batch.commit();
   }
 }
-

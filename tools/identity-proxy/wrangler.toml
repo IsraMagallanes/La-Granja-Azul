@@ -1,0 +1,13 @@
+# Configuración del Worker de consulta de identidad. NO contiene secretos.
+# El token de Factiliza se carga aparte: `npx wrangler secret put FACTILIZA_TOKEN`
+name = "granja-azul-identidad"
+main = "worker.mjs"
+compatibility_date = "2026-01-01"
+
+[vars]
+FIREBASE_PROJECT_ID = "la-granja-azul-app"
+
+# Frenos contra abuso (opcionales; estos son los valores por defecto)
+# MAX_PER_MINUTE = "5"
+# MAX_PER_DAY = "30"
+# MAX_GLOBAL_PER_DAY = "200"

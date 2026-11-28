@@ -1,6 +1,7 @@
 import 'package:equatable/equatable.dart';
 
 import '../../roles/models/user_role.dart';
+import 'location_models.dart';
 
 DateTime? _toDate(Object? raw) {
   if (raw is DateTime) return raw;
@@ -132,6 +133,8 @@ class AttendanceRecord extends Equatable {
     this.origen = AttendanceOrigin.qr,
     this.regularizada = false,
     this.motivo,
+    this.ubicacionEntrada,
+    this.ubicacionSalida,
   });
 
   final String id;
@@ -143,6 +146,11 @@ class AttendanceRecord extends Equatable {
 
   /// Solo en registros regularizados.
   final String? motivo;
+
+  /// Ubicación capturada al escanear la entrada / la salida (solo QR, y solo
+  /// si el restaurante tiene la ubicación configurada).
+  final LocationRecord? ubicacionEntrada;
+  final LocationRecord? ubicacionSalida;
 
   bool get abierta => salida == null;
 
@@ -160,6 +168,8 @@ class AttendanceRecord extends Equatable {
       origen: AttendanceOrigin.tryParse(data['origen']),
       regularizada: data['regularizada'] == true,
       motivo: data['motivo'] as String?,
+      ubicacionEntrada: LocationRecord.fromMap(data['ubicacionEntrada']),
+      ubicacionSalida: LocationRecord.fromMap(data['ubicacionSalida']),
     );
   }
 
@@ -172,6 +182,8 @@ class AttendanceRecord extends Equatable {
     origen,
     regularizada,
     motivo,
+    ubicacionEntrada,
+    ubicacionSalida,
   ];
 }
 

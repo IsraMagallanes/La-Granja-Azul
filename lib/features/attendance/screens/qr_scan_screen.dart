@@ -28,9 +28,10 @@ class _QrScanScreenState extends ConsumerState<QrScanScreen> {
   bool _busy = false;
   ScanResult? _result;
   Timer? _clearTimer;
+  String? _lastRaw;
 
-  MobileScannerController get _scanner => _controller ??=
-      MobileScannerController(
+  MobileScannerController get _scanner =>
+      _controller ??= MobileScannerController(
         formats: const [BarcodeFormat.qrCode],
         detectionSpeed: DetectionSpeed.noDuplicates,
       );
@@ -46,21 +47,48 @@ class _QrScanScreenState extends ConsumerState<QrScanScreen> {
     if (_busy) return;
     final raw = capture.barcodes.firstOrNull?.rawValue;
     if (raw == null) return;
-    setState(() => _busy = true);
+    _lastRaw = raw;
+    await _run(session, raw);
+  }
+
+  Future<void> _run(
+    Authenticated session,
+    String raw, {
+    bool acceptImprecise = false,
+  }) async {
+    setState(() {
+      _busy = true;
+      _result = null;
+    });
     final result = await ref
         .read(attendanceScanServiceProvider)
-        .process(raw, scanner: session.user);
+        .process(
+          raw,
+          scanner: session.user,
+          acceptImprecise: acceptImprecise,
+          // Si la sesión se cerró (o cambió) durante el proceso, no se escribe.
+          stillSignedIn: () {
+            final now = ref.read(sessionProvider).value;
+            return now is Authenticated && now.user.uid == session.user.uid;
+          },
+        );
     if (!mounted) return;
     setState(() => _result = result);
     _clearTimer?.cancel();
-    _clearTimer = Timer(_resultDuration, () {
-      if (mounted) {
-        setState(() {
-          _result = null;
-          _busy = false;
-        });
-      }
-    });
+    // Un fallo de ubicación espera la decisión del trabajador (reintentar).
+    if (result.canRetry) return;
+    _clearTimer = Timer(_resultDuration, _dismiss);
+  }
+
+  void _dismiss() {
+    _clearTimer?.cancel();
+    if (mounted) {
+      setState(() {
+        _result = null;
+        _busy = false;
+        _lastRaw = null;
+      });
+    }
   }
 
   @override
@@ -69,9 +97,7 @@ class _QrScanScreenState extends ConsumerState<QrScanScreen> {
     if (session is! Authenticated) return const SizedBox.shrink();
     // Defensa de interfaz: servicio y reglas de Firestore también lo impiden.
     if (!const QrPolicy().canScan(session.user.role)) {
-      return const Center(
-        child: Text('Tu rol no registra asistencia con QR.'),
-      );
+      return const Center(child: Text('Tu rol no registra asistencia con QR.'));
     }
     final open = ref.watch(myStateProvider(session.user.uid)).value?.abierta;
     final next = open == true ? 'salida' : 'entrada';
@@ -91,11 +117,24 @@ class _QrScanScreenState extends ConsumerState<QrScanScreen> {
             alignment: Alignment.bottomCenter,
             child: _Hint(
               'Escanea el QR de asistencia. Se registrará tu $next '
-              'automáticamente.',
+              'automáticamente. Tu ubicación se toma solo en este momento, '
+              'para comprobar que estás en el restaurante.',
             ),
           )
         else
-          _ResultPanel(result: _result!),
+          _ResultPanel(
+            result: _result!,
+            onRetry: _lastRaw == null ? null : () => _run(session, _lastRaw!),
+            onAcceptImprecise: _lastRaw == null
+                ? null
+                : () => _run(session, _lastRaw!, acceptImprecise: true),
+            onSettings: _result!.problem == null
+                ? null
+                : () => ref
+                      .read(deviceLocatorProvider)
+                      .openSettings(_result!.problem!),
+            onCancel: _dismiss,
+          ),
       ],
     );
   }
@@ -120,9 +159,19 @@ class _Hint extends StatelessWidget {
 }
 
 class _ResultPanel extends StatelessWidget {
-  const _ResultPanel({required this.result});
+  const _ResultPanel({
+    required this.result,
+    required this.onRetry,
+    required this.onAcceptImprecise,
+    required this.onSettings,
+    required this.onCancel,
+  });
 
   final ScanResult result;
+  final VoidCallback? onRetry;
+  final VoidCallback? onAcceptImprecise;
+  final VoidCallback? onSettings;
+  final VoidCallback onCancel;
 
   @override
   Widget build(BuildContext context) {
@@ -131,9 +180,7 @@ class _ResultPanel extends StatelessWidget {
     final title = ok
         ? '${result.type!.label} registrada'
         : 'No se pudo registrar';
-    final detail = ok
-        ? LimaTime.formatDateTime(result.at!)
-        : result.message;
+    final detail = ok ? LimaTime.formatDateTime(result.at!) : result.message;
     return ColoredBox(
       color: color.withValues(alpha: 0.94),
       child: Center(
@@ -161,6 +208,47 @@ class _ResultPanel extends StatelessWidget {
                 style: Theme.of(context).textTheme.titleLarge
                     ?.copyWith(color: Colors.white),
               ),
+              if (result.canRetry) ...[
+                const SizedBox(height: 20),
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  spacing: 12,
+                  runSpacing: 8,
+                  children: [
+                    FilledButton(
+                      key: const ValueKey('scan-retry'),
+                      onPressed: onRetry,
+                      child: const Text('Reintentar'),
+                    ),
+                    if (onSettings != null)
+                      OutlinedButton(
+                        key: const ValueKey('scan-settings'),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: Colors.white,
+                        ),
+                        onPressed: onSettings,
+                        child: const Text('Abrir ajustes'),
+                      ),
+                    if (result.lowPrecision)
+                      OutlinedButton(
+                        key: const ValueKey('scan-accept'),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: Colors.white,
+                        ),
+                        onPressed: onAcceptImprecise,
+                        child: const Text('Registrar pendiente de revisión'),
+                      ),
+                    TextButton(
+                      key: const ValueKey('scan-cancel'),
+                      style: TextButton.styleFrom(
+                        foregroundColor: Colors.white,
+                      ),
+                      onPressed: onCancel,
+                      child: const Text('Cancelar'),
+                    ),
+                  ],
+                ),
+              ],
             ],
           ),
         ),

@@ -58,6 +58,7 @@ class AuditEntry extends Equatable {
 abstract final class AuditAction {
   static const crearTrabajador = 'crear_trabajador';
   static const editarTrabajador = 'editar_trabajador';
+  static const trasladarRestriccion = 'trasladar_restriccion';
   static const cambiarEstado = 'cambiar_estado';
   static const autorizarRegularizar = 'autorizar_regularizar';
   static const crearRestriccion = 'crear_restriccion';
@@ -68,8 +69,12 @@ abstract final class AuditAction {
   static const solicitarEliminacionTerminal = 'solicitar_eliminacion_terminal';
   static const eliminarTerminal = 'eliminar_terminal';
   static const guardarHorario = 'guardar_horario';
+  static const configurarUbicacion = 'configurar_ubicacion';
   static const regularizarAsistencia = 'regularizar_asistencia';
   static const resolverCorreccion = 'resolver_correccion';
   static const crearUtensilio = 'crear_utensilio';
   static const editarUtensilio = 'editar_utensilio';
+  static const colaborarPedido = 'colaborar_pedido';
+  static const unirMesas = 'unir_mesas';
+  static const separarMesas = 'separar_mesas';
 }

@@ -108,8 +108,13 @@ class FirestoreStaffRepository implements StaffRepository {
     StaffMember current,
     StaffDraft draft, {
     required AppUser actor,
-  }) {
+  }) async {
+    final documentChanged =
+        current.documentType != draft.documentType ||
+        current.documento != draft.documentoNormalizado;
     final changes = <String, Object?>{
+      if (documentChanged) 'tipoDocumento': draft.documentType.value,
+      if (documentChanged) 'numeroDocumento': draft.documentoNormalizado,
       'nombres': draft.nombres.trim(),
       'apellidos': draft.apellidos.trim(),
       'nombre': '${draft.nombres.trim()} ${draft.apellidos.trim()}',
@@ -118,7 +123,34 @@ class FirestoreStaffRepository implements StaffRepository {
       'rol': draft.role.value,
       'fechaIngreso': StaffMember.formatDate(draft.fechaIngreso),
     };
+    // Índice de unicidad del número anterior: solo se libera si existe y es de
+    // este trabajador (los perfiles antiguos pueden no tenerlo).
+    final oldIndex = _col(FirestorePaths.documentos).doc(current.documento);
+    final releaseOld =
+        documentChanged &&
+        current.documento != draft.documentoNormalizado &&
+        ((await oldIndex.get()).data()?['uid'] == current.uid);
+    // Si el documento anterior tiene restricción de recontratación se traslada
+    // al nuevo en el mismo lote (solo Superadmin; el servicio ya lo validó). La
+    // restricción anterior se conserva como historial.
+    final oldRestriction = _col(FirestorePaths.restricciones)
+        .doc(current.documento);
+    final newRestriction = _col(FirestorePaths.restricciones)
+        .doc(draft.documentoNormalizado);
+    // Solo el Superadmin traslada (y es el único que lee la justificación).
+    final moveRestriction =
+        current.documento != draft.documentoNormalizado &&
+        actor.role == UserRole.superadmin;
+    final oldRestrictionData = moveRestriction
+        ? (await oldRestriction.get()).data()
+        : null;
+    final oldJustification = oldRestrictionData == null
+        ? null
+        : (await oldRestriction.collection('privado').doc('detalle').get())
+              .data();
     final changed = <String>[
+      if (documentChanged) 'tipoDocumento',
+      if (documentChanged) 'numeroDocumento',
       if (current.nombres != draft.nombres.trim()) 'nombres',
       if (current.apellidos != draft.apellidos.trim()) 'apellidos',
       if (current.celular != draft.celular.trim()) 'celular',
@@ -128,13 +160,39 @@ class FirestoreStaffRepository implements StaffRepository {
           StaffMember.formatDate(draft.fechaIngreso))
         'fechaIngreso',
     ];
-    return _commitUserChange(
+    await _commitUserChange(
       current.uid,
       actor,
       AuditAction.editarTrabajador,
       changed,
       changes,
-      directory: current.role == UserRole.mesero || draft.role == UserRole.mesero
+      extra: !documentChanged
+          ? null
+          : (batch) {
+              if (current.documento != draft.documentoNormalizado) {
+                batch.set(
+                  _col(FirestorePaths.documentos)
+                      .doc(draft.documentoNormalizado),
+                  {
+                    'uid': current.uid,
+                    'creadoEn': FieldValue.serverTimestamp(),
+                  },
+                );
+                if (releaseOld) batch.delete(oldIndex);
+                if (oldRestrictionData != null) {
+                  _moveRestriction(
+                    batch,
+                    actor,
+                    from: oldRestriction,
+                    to: newRestriction,
+                    data: oldRestrictionData,
+                    detail: oldJustification,
+                  );
+                }
+              }
+            },
+      directory:
+          current.role == UserRole.mesero || draft.role == UserRole.mesero
           ? (
               '${draft.nombres.trim()} ${draft.apellidos.trim()}',
               draft.role == UserRole.mesero && current.estado.canAccess,
@@ -219,6 +277,7 @@ class FirestoreStaffRepository implements StaffRepository {
     List<String> changedFields,
     Map<String, Object?> changes, {
     (String, bool)? directory,
+    void Function(WriteBatch batch)? extra,
   }) async {
     final batch = _firestore.batch();
     final auditId = addAuditEntry(
@@ -237,7 +296,59 @@ class FirestoreStaffRepository implements StaffRepository {
     if (directory != null) {
       _writeWaiterDirectory(batch, uid, directory.$1, directory.$2);
     }
+    extra?.call(batch);
     await batch.commit();
+  }
+
+  /// Traslada la restricción al documento corregido sin perder historial: crea
+  /// la nueva (con `migradaDesde`) y marca la anterior como reemplazada,
+  /// conservando su autor, estado y justificación. Cada escritura lleva su
+  /// propia auditoría (las reglas la exigen por documento).
+  void _moveRestriction(
+    WriteBatch batch,
+    AppUser actor, {
+    required DocumentReference<Map<String, dynamic>> from,
+    required DocumentReference<Map<String, dynamic>> to,
+    required Map<String, dynamic> data,
+    required Map<String, dynamic>? detail,
+  }) {
+    final newAudit = addAuditEntry(
+      _firestore,
+      batch,
+      actor: actor,
+      accion: AuditAction.trasladarRestriccion,
+      objetivo: to.id,
+      campos: ['migradaDesde'],
+    );
+    batch.set(to, {
+      'estado': data['estado'],
+      'establecidaPor': actor.uid,
+      'actualizadoEn': FieldValue.serverTimestamp(),
+      if (data['revisarEn'] != null) 'revisarEn': data['revisarEn'],
+      'migradaDesde': from.id,
+      'ultimaAuditoriaId': newAudit,
+    });
+    final justification = detail?['justificacion'];
+    if (justification is String) {
+      batch.set(to.collection('privado').doc('detalle'), {
+        'justificacion': justification,
+        'actorUid': actor.uid,
+        'actualizadoEn': FieldValue.serverTimestamp(),
+      });
+    }
+    final oldAudit = addAuditEntry(
+      _firestore,
+      batch,
+      actor: actor,
+      accion: AuditAction.trasladarRestriccion,
+      objetivo: from.id,
+      campos: ['reemplazadaPor'],
+    );
+    batch.update(from, {
+      'reemplazadaPor': to.id,
+      'actualizadoEn': FieldValue.serverTimestamp(),
+      'ultimaAuditoriaId': oldAudit,
+    });
   }
 
   /// Directorio mínimo de meseros (UID, nombre y estado): permite elegir

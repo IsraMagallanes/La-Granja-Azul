@@ -8,6 +8,8 @@ class RehireRestriction extends Equatable {
     required this.activa,
     required this.revisarEn,
     required this.establecidaPor,
+    this.reemplazadaPor,
+    this.migradaDesde,
   });
 
   final String documento;
@@ -17,12 +19,23 @@ class RehireRestriction extends Equatable {
   final String revisarEn;
   final String establecidaPor;
 
+  /// Documento al que se trasladó esta restricción tras corregir el documento
+  /// del trabajador. La restricción original se conserva como historial.
+  final String? reemplazadaPor;
+
+  /// Documento anterior del que proviene esta restricción trasladada.
+  final String? migradaDesde;
+
   static RehireRestriction fromMap(String documento, Map<String, dynamic> d) =>
       RehireRestriction(
         documento: documento,
-        activa: d['estado'] == 'activa',
+        // Una restricción trasladada deja de estar vigente en el documento
+        // anterior: sigue vigente en el nuevo.
+        activa: d['estado'] == 'activa' && d['reemplazadaPor'] == null,
         revisarEn: (d['revisarEn'] as String?) ?? '',
         establecidaPor: (d['establecidaPor'] as String?) ?? '',
+        reemplazadaPor: d['reemplazadaPor'] as String?,
+        migradaDesde: d['migradaDesde'] as String?,
       );
 
   /// `true` si ya venció la fecha de revisión.
@@ -32,5 +45,12 @@ class RehireRestriction extends Equatable {
   }
 
   @override
-  List<Object?> get props => [documento, activa, revisarEn, establecidaPor];
+  List<Object?> get props => [
+    documento,
+    activa,
+    revisarEn,
+    establecidaPor,
+    reemplazadaPor,
+    migradaDesde,
+  ];
 }
