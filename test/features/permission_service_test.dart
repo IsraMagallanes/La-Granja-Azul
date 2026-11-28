@@ -153,22 +153,29 @@ void main() {
       }
     });
 
-    test('todos los roles ven su propia asistencia; nadie genera QR desde ahí', () {
-      for (final role in UserRole.values) {
-        expect(
-          service.canDo(role, AppModule.selfAttendance, PermissionAction.read),
-          isTrue,
-        );
-        expect(
-          service.canDo(
-            role,
-            AppModule.selfAttendance,
-            PermissionAction.create,
-          ),
-          isFalse,
-        );
-      }
-    });
+    test(
+      'todos los roles ven su propia asistencia; nadie genera QR desde ahí',
+      () {
+        for (final role in UserRole.values) {
+          expect(
+            service.canDo(
+              role,
+              AppModule.selfAttendance,
+              PermissionAction.read,
+            ),
+            isTrue,
+          );
+          expect(
+            service.canDo(
+              role,
+              AppModule.selfAttendance,
+              PermissionAction.create,
+            ),
+            isFalse,
+          );
+        }
+      },
+    );
 
     test('generar QR: Superadmin, Admin y Cajero; escanear: Mesero, Cocina y Cajero', () {
       const generators = {UserRole.superadmin, UserRole.admin, UserRole.cajero};

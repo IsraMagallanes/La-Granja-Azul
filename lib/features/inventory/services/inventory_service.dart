@@ -1,4 +1,7 @@
+import 'dart:typed_data';
+
 import '../../../core/error/app_failure.dart';
+import '../barcode/barcode_code.dart';
 import '../models/inventory_models.dart';
 import '../repositories/inventory_repository.dart';
 
@@ -36,11 +39,27 @@ class InventoryService {
 
   Never _fail(String message) => throw AppFailure(message);
 
-  Future<void> createSupply(String name, SupplyUnit unit, int minStock) async {
+  Future<void> createSupply(
+    String name,
+    SupplyUnit unit,
+    int minStock, {
+    SupplyBarcodeData? barcode,
+    Uint8List? photo,
+  }) async {
     final error = InventoryValidation.name(name);
     if (error != null) _fail('Nombre: $error');
     _checkMin(minStock);
-    return repository.createSupply(name.trim(), unit, minStock);
+    if (barcode != null &&
+        BarcodeCode.normalize(barcode.code) != barcode.code) {
+      _fail('El código de barras no es válido.');
+    }
+    return repository.createSupply(
+      name.trim(),
+      unit,
+      minStock,
+      barcode: barcode,
+      photo: photo,
+    );
   }
 
   Future<void> editSupply(

@@ -26,4 +26,24 @@ class TableService {
     if (error != null) throw AppFailure(error);
     return repository.saveTable(number, capacity, active, create: create);
   }
+
+  /// Máximo de mesas unidas a la principal (el grupo completo es de 4 mesas).
+  static const maxJoined = 3;
+
+  Future<void> join(String leaderId, List<String> memberIds, String actorUid) {
+    final members = memberIds.toSet().toList();
+    if (members.isEmpty) {
+      throw const AppFailure('Elige al menos dos mesas para unir.');
+    }
+    if (members.length > maxJoined) {
+      throw const AppFailure('Se pueden unir hasta 4 mesas en un grupo.');
+    }
+    if (members.contains(leaderId)) {
+      throw const AppFailure('La mesa principal no puede unirse a sí misma.');
+    }
+    return repository.joinTables(leaderId, members, actorUid);
+  }
+
+  Future<void> separate(String leaderId, String actorUid) =>
+      repository.separateTables(leaderId, actorUid);
 }

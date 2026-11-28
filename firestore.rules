@@ -92,6 +92,17 @@ service cloud.firestore {
 
     // ---------------------------------------------------------------- Personal
 
+    // Preferencias personales (tema, idioma, país y moneda de visualización).
+    function validPreferences(p) {
+      return p is map
+        && p.keys().hasOnly(['tema', 'idioma', 'pais', 'moneda'])
+        && p.keys().hasAll(['tema', 'idioma', 'pais', 'moneda'])
+        && p.tema in ['claro', 'oscuro', 'automatico']
+        && p.idioma in ['es', 'en']
+        && p.pais in ['PE', 'US', 'EU']
+        && p.moneda in ['PEN', 'USD', 'EUR'];
+    }
+
     function validNewStaff(uid) {
       let d = request.resource.data;
       return isAdmin()
@@ -155,8 +166,17 @@ service cloud.firestore {
       return changed.hasOnly([
           'nombres', 'apellidos', 'nombre', 'celular', 'celularAlterno', 'rol',
           'fechaIngreso', 'horarioId', 'puedeRegularizar', 'actualizadoEn',
-          'ultimaAuditoriaId'
+          'ultimaAuditoriaId', 'tipoDocumento', 'numeroDocumento'
         ])
+        // Corrección del documento: formato válido, número libre y su nuevo
+        // índice de unicidad creado en el mismo lote. El uid no cambia, así
+        // que asistencia, pagos y demás registros siguen ligados al trabajador.
+        && (!('tipoDocumento' in changed || 'numeroDocumento' in changed)
+            || (validDocument(after.tipoDocumento, after.numeroDocumento)
+                && (after.numeroDocumento == before.numeroDocumento
+                    || (!exists(docPath('documentos', after.numeroDocumento))
+                        && getAfter(docPath('documentos', after.numeroDocumento)).data.uid == uid
+                        && restrictionFollows(before.numeroDocumento, after.numeroDocumento)))))
         && validName(after.nombres) && validName(after.apellidos)
         && after.nombre == after.nombres + ' ' + after.apellidos
         && validPhone(after.celular)
@@ -168,6 +188,19 @@ service cloud.firestore {
             || (isSuper() && after.rol == 'admin' && after.puedeRegularizar is bool))
         && (!('horarioId' in changed)
             || !('horarioId' in after) || after.horarioId is string);
+    }
+
+    // Si el documento anterior tiene restricción de recontratación (aunque esté
+    // levantada), solo el Superadmin puede corregirlo y debe trasladarla en el
+    // mismo lote: el documento nuevo no puede tener ya una restricción propia
+    // (sin duplicados) y el anterior queda como historial, marcado como
+    // reemplazado. Nunca se borra nada.
+    function restrictionFollows(oldNumber, newNumber) {
+      return !exists(docPath('restricciones', oldNumber))
+        || (isSuper()
+            && !exists(docPath('restricciones', newNumber))
+            && getAfter(docPath('restricciones', newNumber)).data.migradaDesde == oldNumber
+            && getAfter(docPath('restricciones', oldNumber)).data.reemplazadaPor == newNumber);
     }
 
     match /usuarios/{uid} {
@@ -194,6 +227,14 @@ service cloud.firestore {
         && !('activadoEn' in resource.data)
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['activadoEn'])
         && request.resource.data.activadoEn == request.time;
+      // Preferencias: cada cuenta activa y verificada edita únicamente su propio
+      // campo `preferencias`; no puede tocar rol, estado ni nada más.
+      allow update: if signedIn()
+        && request.auth.uid == uid
+        && request.auth.token.email_verified == true
+        && resource.data.activo == true
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['preferencias'])
+        && validPreferences(request.resource.data.preferencias);
       allow delete: if false;
     }
 
@@ -204,7 +245,13 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['uid', 'creadoEn'])
         && request.resource.data.creadoEn == request.time
         && getAfter(docPath('usuarios', request.resource.data.uid)).data.numeroDocumento == numero;
-      allow update, delete: if false;
+      allow update: if false;
+      // Solo se libera el índice del número anterior cuando el trabajador pasa
+      // a otro documento en el mismo lote (corrección de un DNI erróneo).
+      allow delete: if isAdmin()
+        && resource.data.uid is string
+        && get(docPath('usuarios', resource.data.uid)).data.numeroDocumento == numero
+        && getAfter(docPath('usuarios', resource.data.uid)).data.numeroDocumento != numero;
     }
 
     match /correos/{correo} {
@@ -237,9 +284,23 @@ service cloud.firestore {
       allow read: if isAdmin();
       allow create, update: if isSuper()
         && request.resource.data.keys().hasOnly(
-          ['estado', 'establecidaPor', 'actualizadoEn', 'revisarEn', 'ultimaAuditoriaId'])
+          ['estado', 'establecidaPor', 'actualizadoEn', 'revisarEn', 'ultimaAuditoriaId',
+           'migradaDesde', 'reemplazadaPor'])
         && request.resource.data.estado in ['activa', 'levantada']
-        && request.resource.data.establecidaPor == request.auth.uid
+        // Quien escribe figura como autor, salvo al marcar una restricción como
+        // reemplazada (traslado de documento): ahí se conserva el autor original.
+        && (request.resource.data.establecidaPor == request.auth.uid
+            || (resource != null
+                && request.resource.data.establecidaPor == resource.data.establecidaPor
+                && request.resource.data.diff(resource.data).affectedKeys()
+                     .hasOnly(['reemplazadaPor', 'actualizadoEn', 'ultimaAuditoriaId'])))
+        && (!('migradaDesde' in request.resource.data)
+            || (request.resource.data.migradaDesde is string
+                && request.resource.data.migradaDesde != documento
+                && exists(docPath('restricciones', request.resource.data.migradaDesde))))
+        && (!('reemplazadaPor' in request.resource.data)
+            || (request.resource.data.reemplazadaPor is string
+                && request.resource.data.reemplazadaPor != documento))
         && request.resource.data.actualizadoEn == request.time
         && (documento.matches('^[0-9]{8}$') || documento.matches('^[A-Z0-9]{9,12}$'))
         && validDate(request.resource.data.get('revisarEn', '0000-00-00'))
@@ -263,7 +324,10 @@ service cloud.firestore {
     // Auditoría append-only; la lee solo el Superadmin.
     match /auditoria/{id} {
       allow read: if isSuper();
-      allow create: if isAdmin()
+      allow create: if (isAdmin()
+          || (roleIs(['mesero']) && onShift()
+            && request.resource.data.get('accion', '') in ['colaborar_pedido', 'unir_mesas', 'separar_mesas'])
+          || (roleIs(['cajero']) && onShift() && request.resource.data.get('accion', '') == 'separar_mesas'))
         && request.resource.data.keys().hasOnly(
           ['accion', 'actorUid', 'actorNombre', 'objetivo', 'campos', 'creadoEn'])
         && request.resource.data.actorUid == request.auth.uid
@@ -311,6 +375,64 @@ service cloud.firestore {
         || get(docPath('estadoAsistencia', uid)).data.get('tokenId', '') != tokenId;
     }
 
+    // ----------------------------------------------------- Ubicación (GPS)
+    //
+    // La ubicación oficial vive en configuracion/asistencia (la fija un Admin).
+    // El dispositivo envía lat/lon/precisión y también la distancia y el
+    // estado, pero el servidor NO se fía: recalcula la distancia con la misma
+    // fórmula equirectangular que la app y exige que distancia y estado
+    // coincidan. Así un cliente alterado no puede declarar «dentro» estando
+    // fuera. (No se puede probar que el GPS no esté falsificado; ver README.)
+
+    function locConfigPath() {
+      return docPath('configuracion', 'asistencia');
+    }
+
+    function locConfigured() {
+      return exists(locConfigPath());
+    }
+
+    function locOk(loc) {
+      let c = get(locConfigPath()).data;
+      let dy = (loc.lat - c.latitud) * 111195;
+      let dx = (loc.lon - c.longitud) * c.cosLat * 111195;
+      let d = math.sqrt(dx * dx + dy * dy);
+      let reliable = loc.simulada == false
+        && loc.aproximada == false
+        && loc.precisionM <= c.precisionMaxM;
+      return loc is map
+        && loc.keys().hasOnly(
+          ['lat', 'lon', 'precisionM', 'distanciaM', 'estado', 'radioM',
+           'capturadaEn', 'simulada', 'aproximada'])
+        && loc.keys().hasAll(
+          ['lat', 'lon', 'precisionM', 'distanciaM', 'estado', 'radioM',
+           'capturadaEn', 'simulada', 'aproximada'])
+        && loc.lat is number && loc.lat >= -90 && loc.lat <= 90
+        && loc.lon is number && loc.lon >= -180 && loc.lon <= 180
+        && loc.precisionM is number && loc.precisionM >= 0
+        && loc.distanciaM is number
+        && loc.simulada is bool
+        && loc.aproximada is bool
+        && loc.capturadaEn is timestamp
+        && loc.radioM == c.radioM
+        && math.abs(loc.distanciaM - d) <= 0.2
+        && loc.estado == (!reliable ? 'precision' : (d <= c.radioM ? 'dentro' : 'fuera'));
+    }
+
+    // Con ubicación configurada la marcación por QR debe traerla (y válida);
+    // sin configuración no se admite ubicación.
+    function entryLocOk(data) {
+      return locConfigured()
+        ? ('ubicacionEntrada' in data && locOk(data.ubicacionEntrada))
+        : !('ubicacionEntrada' in data);
+    }
+
+    function exitLocOk(data) {
+      return locConfigured()
+        ? ('ubicacionSalida' in data && locOk(data.ubicacionSalida))
+        : !('ubicacionSalida' in data);
+    }
+
     function canRegularize() {
       return isSuper()
         || (roleIs(['admin'])
@@ -319,6 +441,40 @@ service cloud.firestore {
 
     function validTime(value) {
       return value is string && value.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$');
+    }
+
+    // Ubicación oficial del restaurante y radio. La leen quienes registran
+    // asistencia; solo Admin y Superadmin la cambian (con auditoría). El
+    // coseno de la latitud se guarda aparte porque las reglas no tienen
+    // trigonometría: se verifica con la serie de Taylor.
+    match /configuracion/{id} {
+      allow read: if hasActiveProfile();
+      allow create, update: if isAdmin()
+        && id == 'asistencia'
+        && request.resource.data.keys().hasOnly(
+          ['latitud', 'longitud', 'radioM', 'precisionMaxM', 'cosLat',
+           'actualizadoEn', 'ultimaAuditoriaId'])
+        && request.resource.data.latitud is number
+        && request.resource.data.latitud >= -80
+        && request.resource.data.latitud <= 80
+        && request.resource.data.longitud is number
+        && request.resource.data.longitud >= -180
+        && request.resource.data.longitud <= 180
+        && request.resource.data.radioM is int
+        && request.resource.data.radioM >= 20
+        && request.resource.data.radioM <= 2000
+        && request.resource.data.precisionMaxM is int
+        && request.resource.data.precisionMaxM >= 5
+        && request.resource.data.precisionMaxM <= 200
+        && request.resource.data.cosLat is number
+        && math.abs(request.resource.data.cosLat
+             - (1 - math.pow(request.resource.data.latitud * 0.017453292519943295, 2) / 2
+                  + math.pow(request.resource.data.latitud * 0.017453292519943295, 4) / 24
+                  - math.pow(request.resource.data.latitud * 0.017453292519943295, 6) / 720
+                  + math.pow(request.resource.data.latitud * 0.017453292519943295, 8) / 40320)) < 0.0001
+        && request.resource.data.actualizadoEn == request.time
+        && auditOk(request.resource.data.ultimaAuditoriaId, 'ubicacion-asistencia');
+      allow delete: if false;
     }
 
     match /horarios/{id} {
@@ -405,7 +561,9 @@ service cloud.firestore {
       // Entrada por QR (escáner, la suya): la jornada anterior debe estar cerrada.
       allow create: if roleIs(qrScannerRoles())
         && request.resource.data.keys().hasOnly(
-          ['uid', 'entrada', 'salida', 'origen', 'tokenId', 'regularizada'])
+          ['uid', 'entrada', 'salida', 'origen', 'tokenId', 'regularizada',
+           'ubicacionEntrada'])
+        && entryLocOk(request.resource.data)
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.origen == 'qr'
         && request.resource.data.regularizada == false
@@ -423,7 +581,8 @@ service cloud.firestore {
       // Salida por QR (escáner, la suya): exige su entrada abierta en ese registro.
       allow update: if roleIs(qrScannerRoles())
         && resource.data.uid == request.auth.uid
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['salida', 'salidaTokenId'])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['salida', 'salidaTokenId', 'ubicacionSalida'])
+        && exitLocOk(request.resource.data)
         && resource.data.get('salida', null) == null
         && request.resource.data.salida == request.time
         && request.resource.data.salidaTokenId is string
@@ -433,6 +592,15 @@ service cloud.firestore {
         && get(docPath('estadoAsistencia', request.auth.uid)).data.asistenciaId == id
         && getAfter(docPath('estadoAsistencia', request.auth.uid)).data.abierta == false
         && getAfter(docPath('estadoAsistencia', request.auth.uid)).data.tokenId == request.resource.data.salidaTokenId;
+
+      // Depuración por antigüedad: un Admin borra SOLO las coordenadas de
+      // marcaciones de más de 90 días; el registro de asistencia se conserva.
+      allow update: if isAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(
+          ['ubicacionEntrada', 'ubicacionSalida'])
+        && !('ubicacionEntrada' in request.resource.data)
+        && !('ubicacionSalida' in request.resource.data)
+        && resource.data.entrada < request.time - duration.value(90, 'd');
 
       // Regularización o marcación supervisada: motivo obligatorio y auditoría.
       allow create: if canRegularize()
@@ -565,64 +733,188 @@ service cloud.firestore {
 
     // ---------------------------------------------------------------- Fase 5
     function canTakeOrders() { return roleIs(['admin', 'superadmin', 'mesero']) && onShift(); }
+    // Pedidos sin mesa / para llevar: además los toma el Cajero.
+    function canTakeAny() { return roleIs(['admin', 'superadmin', 'mesero', 'cajero']) && onShift(); }
+    // Pedido sin 'tipo' = pedido de mesa (anterior a los pedidos sin mesa).
+    function isTableOrder(d) { return d.get('tipo', 'mesa') == 'mesa'; }
+    function collaborates(d) { return request.auth.uid in d.get('colaboradores', {}).keys(); }
     function canReadOrder(d) {
       return onShift()
         && (roleIs(['admin', 'superadmin', 'cocina', 'cajero'])
-          || (roleIs(['mesero']) && d.meseroId == request.auth.uid));
+          || (roleIs(['mesero']) && (d.meseroId == request.auth.uid || collaborates(d))));
     }
+    // Gestionar (registrar, cancelar, retirar platos ajenos): el responsable o Admin.
+    function canManageOrder(d) {
+      return d.estado == 'abierto' && canTakeAny()
+        && (d.meseroId == request.auth.uid || isAdmin());
+    }
+    // Editar platos: además, el mesero colaborador de un pedido de mesa abierto.
     function canEditOrder(d) {
-      return canTakeOrders() && d.estado == 'abierto'
-        && (isAdmin() || d.meseroId == request.auth.uid);
+      return d.estado == 'abierto' && canTakeAny()
+        && (d.meseroId == request.auth.uid || isAdmin() || (isTableOrder(d) && collaborates(d)));
+    }
+    // El registro de auditoría debe crearse en ESTE lote, por quien actúa, sobre el objetivo.
+    function auditEntry(auditId, target, action) {
+      return auditId is string && !exists(docPath('auditoria', auditId)) && existsAfter(docPath('auditoria', auditId))
+        && getAfter(docPath('auditoria', auditId)).data.actorUid == request.auth.uid
+        && getAfter(docPath('auditoria', auditId)).data.objetivo == target
+        && getAfter(docPath('auditoria', auditId)).data.accion == action;
     }
     function validTable(id, d) {
-      return d.keys().hasOnly(['numero', 'capacidad', 'activo', 'pedidoActivo'])
+      return d.keys().hasOnly(['numero', 'capacidad', 'activo', 'pedidoActivo', 'grupo', 'unidaA', 'ultimaAuditoriaId'])
         && d.numero == id && id.matches('^[1-9][0-9]{0,3}$')
         && d.capacidad is int && d.capacidad >= 1 && d.capacidad <= 50
         && d.activo is bool
-        && (d.pedidoActivo == null || d.pedidoActivo is string);
+        && (d.pedidoActivo == null || d.pedidoActivo is string)
+        && d.get('grupo', []) is list && d.get('grupo', []).size() <= 3
+        && (d.get('unidaA', null) == null || d.get('unidaA', null) is string);
+    }
+    // La mesa se OCUPA con el primer plato de un pedido abierto (no al abrirlo) y se
+    // LIBERA solo cuando el pedido que la tiene se cancela (abierto, o registrado
+    // por Admin/Superadmin) o se queda sin platos. Nunca por el de otro pedido.
+    function tableClaim(id, orderId) {
+      let o = get(docPath('pedidos', orderId)).data;
+      let after = getAfter(docPath('pedidos', orderId)).data;
+      return o.mesaId == id && canEditOrder(o) && o.cantidadDetalles == 0
+        && after.estado == 'abierto' && after.cantidadDetalles == 1;
+    }
+    function tableRelease(orderId) {
+      let o = get(docPath('pedidos', orderId)).data;
+      let after = getAfter(docPath('pedidos', orderId)).data;
+      return o.estado == 'abierto'
+        ? (after.estado == 'cancelado'
+          ? canManageOrder(o)
+          : (canEditOrder(o) && after.estado == 'abierto' && after.cantidadDetalles == 0))
+        : (o.estado == 'registrado' && after.estado == 'cancelado' && isAdmin());
+    }
+    // Al cobrar o cancelar el pedido de un grupo, la MISMA operación lo separa: la principal
+    // queda sin 'grupo' y cada mesa unida sin 'unidaA', con su auditoría. Así ninguna mesa
+    // queda bloqueada y el historial se conserva.
+    function groupDissolved(id) {
+      let g = resource.data.get('grupo', []);
+      return g.size() >= 1 && request.resource.data.get('grupo', []).size() == 0
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pedidoActivo', 'grupo', 'ultimaAuditoriaId'])
+        && auditEntry(request.resource.data.ultimaAuditoriaId, id, 'separar_mesas')
+        && groupMemberFree(g[0])
+        && (g.size() <= 1 || groupMemberFree(g[1]))
+        && (g.size() <= 2 || groupMemberFree(g[2]));
+    }
+    function releaseShape(id) {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pedidoActivo'])
+        || groupDissolved(id);
     }
     function validTableLock(id) {
       let before = resource.data.pedidoActivo;
       let after = request.resource.data.pedidoActivo;
-      return canTakeOrders() && resource.data.activo == true
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pedidoActivo'])
+      return resource.data.activo == true
+        && resource.data.get('unidaA', null) == null
         && (before == null && after is string
-          ? (!exists(docPath('pedidos', after))
-            && getAfter(docPath('pedidos', after)).data.mesaId == id
-            && getAfter(docPath('pedidos', after)).data.meseroId == request.auth.uid
-            && getAfter(docPath('pedidos', after)).data.estado == 'abierto')
-          : (before is string && after == null
-            && canEditOrder(get(docPath('pedidos', before)).data)
-            && getAfter(docPath('pedidos', before)).data.estado == 'cancelado'));
+          ? (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pedidoActivo']) && tableClaim(id, after))
+          : (before is string && after == null && tableRelease(before) && releaseShape(id)))
+        && canTakeOrders();
     }
     // Fase 6: Caja libera la mesa solo en el mismo lote en que el pedido pasa a
     // «pagado» y existe su pago; nunca por separado.
     function validTableRelease(id) {
       let linked = resource.data.pedidoActivo;
-      return canCash() && linked is string
+      return linked is string
         && request.resource.data.pedidoActivo == null
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pedidoActivo'])
         && getAfter(docPath('pedidos', linked)).data.estado == 'pagado'
-        && existsAfter(docPath('pagos', linked));
+        && existsAfter(docPath('pagos', linked))
+        && releaseShape(id)
+        && canCash();
+    }
+    // Unir mesas: la principal guarda 'grupo' (hasta 3 mesas) y cada unida apunta a ella
+    // con 'unidaA'. Solo mesas libres y sin grupo; si una tiene pedido activo no se une.
+    // Separar solo con la principal libre. Cada paso va con su auditoría y en un lote.
+    function groupMemberLinked(id, member) {
+      return getAfter(docPath('mesas', member)).data.get('unidaA', null) == id;
+    }
+    function groupMemberFree(member) {
+      return getAfter(docPath('mesas', member)).data.get('unidaA', null) == null;
+    }
+    function validGroupLeaderJoin(id) {
+      let before = resource.data;
+      let after = request.resource.data;
+      let g = after.get('grupo', []);
+      return before.get('grupo', []).size() == 0 && before.get('unidaA', null) == null
+        && before.pedidoActivo == null && before.activo == true
+        && g.size() >= 1 && g.size() <= 3 && g.toSet().size() == g.size() && !(id in g)
+        && after.diff(before).affectedKeys().hasOnly(['grupo', 'ultimaAuditoriaId'])
+        && auditEntry(after.ultimaAuditoriaId, id, 'unir_mesas')
+        && groupMemberLinked(id, g[0])
+        && (g.size() <= 1 || groupMemberLinked(id, g[1]))
+        && (g.size() <= 2 || groupMemberLinked(id, g[2]));
+    }
+    function validGroupMemberJoin(id) {
+      let before = resource.data;
+      let after = request.resource.data;
+      let leader = after.get('unidaA', null);
+      return leader is string && leader != id
+        && before.get('unidaA', null) == null && before.get('grupo', []).size() == 0
+        && before.pedidoActivo == null && before.activo == true
+        && after.diff(before).affectedKeys().hasOnly(['unidaA'])
+        && get(docPath('mesas', leader)).data.pedidoActivo == null
+        && get(docPath('mesas', leader)).data.activo == true
+        && id in getAfter(docPath('mesas', leader)).data.get('grupo', []);
+    }
+    function validGroupLeaderSeparation(id) {
+      let before = resource.data;
+      let after = request.resource.data;
+      let g = before.get('grupo', []);
+      return g.size() >= 1 && before.pedidoActivo == null
+        && after.get('grupo', []).size() == 0
+        && after.diff(before).affectedKeys().hasOnly(['grupo', 'ultimaAuditoriaId'])
+        && auditEntry(after.ultimaAuditoriaId, id, 'separar_mesas')
+        && groupMemberFree(g[0])
+        && (g.size() <= 1 || groupMemberFree(g[1]))
+        && (g.size() <= 2 || groupMemberFree(g[2]));
+    }
+    function validGroupMemberSeparation(id) {
+      let before = resource.data;
+      let after = request.resource.data;
+      let leader = before.get('unidaA', null);
+      return leader is string && after.get('unidaA', null) == null
+        && after.diff(before).affectedKeys().hasOnly(['unidaA'])
+        && getAfter(docPath('mesas', leader)).data.pedidoActivo == null
+        && !(id in getAfter(docPath('mesas', leader)).data.get('grupo', []));
+    }
+    // Soltar a una mesa unida también ocurre al cobrar (Caja) o cancelar el pedido del grupo.
+    function validTableGroup(id) {
+      return ((validGroupLeaderJoin(id) || validGroupMemberJoin(id) || validGroupLeaderSeparation(id))
+          && canTakeOrders())
+        || (validGroupMemberSeparation(id) && (canTakeOrders() || canCash()));
     }
     match /mesas/{table} {
       allow read: if roleIs(['admin', 'superadmin', 'mesero', 'cajero']) && onShift();
       allow create: if isAdmin() && validTable(table, request.resource.data)
-        && request.resource.data.pedidoActivo == null;
+        && request.resource.data.pedidoActivo == null
+        && request.resource.data.keys().hasOnly(['numero', 'capacidad', 'activo', 'pedidoActivo']);
       allow update: if validTable(table, request.resource.data)
-        && ((isAdmin()
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['capacidad', 'activo'])
-          && (request.resource.data.activo || resource.data.pedidoActivo == null))
-          || validTableLock(table) || validTableRelease(table));
+        && ((request.resource.data.diff(resource.data).affectedKeys().hasOnly(['capacidad', 'activo'])
+          && isAdmin()
+          && (request.resource.data.activo
+            || (resource.data.pedidoActivo == null && resource.data.get('unidaA', null) == null
+              && resource.data.get('grupo', []).size() == 0)))
+          || validTableLock(table) || validTableRelease(table) || validTableGroup(table));
       allow delete: if false;
     }
     function validOrderShape(d) {
+      let kind = d.get('tipo', 'mesa');
       return d.keys().hasOnly(['mesaId', 'meseroId', 'meseroNombre', 'estado', 'creadoEn', 'actualizadoEn',
           'revision', 'cantidadDetalles', 'detalleModificado', 'motivoCancelacion', 'canceladoPor',
-          'estadoCocina', 'registradoEn', 'preparandoEn', 'listoEn', 'entregadoEn', 'cocinaPor'])
+          'estadoCocina', 'registradoEn', 'preparandoEn', 'listoEn', 'entregadoEn', 'cocinaPor',
+          'tipo', 'colaboradores', 'ultimaAuditoriaId'])
+        && kind in ['mesa', 'sinMesa', 'paraLlevar']
+        && (kind == 'mesa' ? d.mesaId != '' : d.mesaId == '')
+        && (!('colaboradores' in d)
+          || (kind == 'mesa' && d.colaboradores is map && d.colaboradores.size() <= 5))
+        && (!('ultimaAuditoriaId' in d) || d.ultimaAuditoriaId is string)
         && (d.estado in ['registrado', 'pagado']
           ? ('estadoCocina' in d && d.estadoCocina in ['pendiente', 'preparando', 'listo', 'entregado']
             && (d.estado != 'pagado' || d.estadoCocina == 'entregado'))
+          : d.estado == 'cancelado'
+          ? (!('estadoCocina' in d) || d.estadoCocina in ['pendiente', 'preparando', 'listo', 'entregado'])
           : (!('estadoCocina' in d) && !('registradoEn' in d) && !('preparandoEn' in d)
             && !('listoEn' in d) && !('entregadoEn' in d) && !('cocinaPor' in d)))
         && (d.estado == 'cancelado'
@@ -638,10 +930,28 @@ service cloud.firestore {
         && d.detalleModificado is string && d.creadoEn is timestamp
         && d.actualizadoEn == request.time;
     }
-    function orderLock(id, d) {
-      let table = getAfter(docPath('mesas', d.mesaId)).data;
-      return table.activo == true
-        && (d.estado == 'cancelado' ? table.pedidoActivo == null : table.pedidoActivo == id);
+    // Estado de la mesa antes (t0) y después (t1) del lote, según el pedido [id]:
+    //  · primer plato  → la ocupa (t0 vacía, o ya suya si es un pedido antiguo vacío)
+    //  · quitar el último plato o cancelar con la mesa suya → la libera
+    //  · cancelar un pedido que no la tiene → no la toca (jamás libera la de otro)
+    //  · demás cambios con platos → sigue suya.
+    function orderTableOk(id, before, after) {
+      return !isTableOrder(before) || orderTableLinks(id, before, after);
+    }
+    function orderTableLinks(id, before, after) {
+      let t0 = get(docPath('mesas', before.mesaId)).data.pedidoActivo;
+      let t1 = getAfter(docPath('mesas', before.mesaId)).data.pedidoActivo;
+      return after.estado == 'abierto'
+        ? (before.cantidadDetalles == 0 && after.cantidadDetalles > 0
+          // Solo el primer plato exige mesa activa: cancelar o vaciar vale con la mesa desactivada.
+          ? (get(docPath('mesas', before.mesaId)).data.activo == true
+            && (t0 == null || t0 == id) && t1 == id)
+          : after.cantidadDetalles == 0
+          ? (t0 == id ? t1 == null : t1 == t0)
+          : (t0 == id && t1 == id))
+        : after.estado == 'cancelado'
+        ? (t0 == id ? t1 == null : t1 == t0)
+        : (t0 == id && t1 == id);
     }
     function validDetailCount(id, before, after) {
       let detail = /databases/$(database)/documents/pedidos/$(id)/detalles/$(after.detalleModificado);
@@ -652,10 +962,12 @@ service cloud.firestore {
     function validOrderUpdate(id) {
       let before = resource.data;
       let after = request.resource.data;
-      return canEditOrder(before) && validOrderShape(after)
-        && after.diff(before).affectedKeys().hasOnly(['estado', 'actualizadoEn', 'revision', 'cantidadDetalles', 'detalleModificado',
+      return after.diff(before).affectedKeys().hasOnly(['estado', 'actualizadoEn', 'revision', 'cantidadDetalles', 'detalleModificado',
           'motivoCancelacion', 'canceladoPor', 'estadoCocina', 'registradoEn'])
-        && after.revision == before.revision + 1 && orderLock(id, after)
+        && after.mesaId == before.mesaId && after.revision == before.revision + 1
+        && canEditOrder(before) && validOrderShape(after)
+        && (after.estado == 'abierto' || before.meseroId == request.auth.uid || isAdmin())
+        && orderTableOk(id, before, after)
         && (after.estado == 'abierto'
           ? validDetailCount(id, before, after)
           : (after.cantidadDetalles == before.cantidadDetalles
@@ -689,7 +1001,45 @@ service cloud.firestore {
             && after.diff(before).affectedKeys().hasOnly(['estadoCocina', 'entregadoEn', 'revision', 'actualizadoEn'])
             && after.entregadoEn == request.time
             && (roleIs(['admin', 'superadmin'])
-              || (roleIs(['mesero']) && onShift() && before.meseroId == request.auth.uid))));
+              || (roleIs(['mesero', 'cajero']) && onShift() && before.meseroId == request.auth.uid))));
+    }
+    // Cancelar un pedido ya registrado que aún no se cobró: solo Admin/Superadmin,
+    // con motivo, y libera la mesa solo si es la de ESTE pedido. Si Cocina ya lo
+    // marcó «Listo», el stock consumido no se repone (se ajusta con una merma).
+    function validRegisteredCancel(id) {
+      let before = resource.data;
+      let after = request.resource.data;
+      return before.estado == 'registrado' && after.estado == 'cancelado'
+        && after.mesaId == before.mesaId
+        && after.diff(before).affectedKeys().hasOnly(
+          ['estado', 'actualizadoEn', 'revision', 'motivoCancelacion', 'canceladoPor'])
+        && isAdmin() && onShift()
+        && !exists(docPath('pagos', id))
+        && validOrderShape(after)
+        && after.revision == before.revision + 1
+        && (!isTableOrder(before)
+          || (get(docPath('mesas', before.mesaId)).data.pedidoActivo == id
+            && getAfter(docPath('mesas', before.mesaId)).data.pedidoActivo == null));
+    }
+    // Colaborar: otro mesero con jornada abierta se suma a un pedido de mesa abierto.
+    // El responsable no cambia; solo se agrega (nunca se quita) al mapa de colaboradores,
+    // con su nombre real y su auditoría en el mismo lote.
+    function validOrderJoin(id) {
+      let before = resource.data;
+      let after = request.resource.data;
+      let me = request.auth.uid;
+      return before.estado == 'abierto' && isTableOrder(before) && before.meseroId != me
+        && after.diff(before).affectedKeys().hasOnly(['colaboradores', 'ultimaAuditoriaId', 'actualizadoEn'])
+        && after.actualizadoEn == request.time
+        && after.colaboradores is map && after.colaboradores.size() <= 5 && after.ultimaAuditoriaId is string
+        && !collaborates(before) && roleIs(['mesero']) && onShift()
+        && me in after.colaboradores.keys()
+        && (!('colaboradores' in before)
+          ? after.colaboradores.size() == 1
+          : after.colaboradores.diff(before.colaboradores).affectedKeys().size() == 1)
+        && after.colaboradores[me] == get(profilePath()).data.nombre
+        && get(docPath('mesas', before.mesaId)).data.pedidoActivo == id
+        && auditEntry(after.ultimaAuditoriaId, id, 'colaborar_pedido');
     }
     function detailMutation(order, dish) {
       let before = get(docPath('pedidos', order)).data;
@@ -698,7 +1048,8 @@ service cloud.firestore {
         && after.revision == before.revision + 1 && after.detalleModificado == dish;
     }
     function validOrderItem(d) {
-      return d.keys().hasOnly(['nombre', 'precio', 'cantidad', 'observaciones'])
+      return d.keys().hasOnly(['nombre', 'precio', 'cantidad', 'observaciones',
+          'agregadoPor', 'agregadoPorNombre', 'agregadoEn'])
         && d.nombre is string && d.nombre.size() > 0 && d.nombre.size() <= 120
         && d.precio is number && d.precio > 0 && d.precio <= 1000000
         && d.cantidad is int && d.cantidad >= 1 && d.cantidad <= 99
@@ -710,25 +1061,43 @@ service cloud.firestore {
         && get(docPath('categorias', menu.categoriaId)).data.activo == true;
     }
     match /pedidos/{order} {
+      // Conocer el id de un pedido no da acceso: un mesero solo lee los suyos o aquellos
+      // en los que ya colabora; «Colaborar» es una escritura (validOrderJoin), no una lectura.
       allow read: if canReadOrder(resource.data);
-      allow create: if canTakeOrders() && validOrderShape(request.resource.data)
+      allow create: if validOrderShape(request.resource.data)
+        && !('colaboradores' in request.resource.data) && !('ultimaAuditoriaId' in request.resource.data)
         && request.resource.data.meseroId == request.auth.uid
         && request.resource.data.meseroNombre == get(profilePath()).data.nombre
         && request.resource.data.estado == 'abierto' && request.resource.data.revision == 0
         && request.resource.data.cantidadDetalles == 0 && request.resource.data.detalleModificado == ''
         && request.resource.data.creadoEn == request.time
-        && get(docPath('mesas', request.resource.data.mesaId)).data.activo == true
-        && get(docPath('mesas', request.resource.data.mesaId)).data.pedidoActivo == null
-        && orderLock(order, request.resource.data);
-      allow update: if validOrderUpdate(order) || validKitchenUpdate(order) || validPaymentUpdate(order);
+        && (isTableOrder(request.resource.data)
+          ? (canTakeOrders()
+            && get(docPath('mesas', request.resource.data.mesaId)).data.activo == true
+            && get(docPath('mesas', request.resource.data.mesaId)).data.pedidoActivo == null
+            && get(docPath('mesas', request.resource.data.mesaId)).data.get('unidaA', null) == null
+            && getAfter(docPath('mesas', request.resource.data.mesaId)).data.pedidoActivo == null)
+          : canTakeAny());
+      allow update: if validOrderUpdate(order) || validKitchenUpdate(order) || validPaymentUpdate(order)
+        || validRegisteredCancel(order) || validOrderJoin(order);
       allow delete: if false;
       match /detalles/{dish} {
         allow read: if canReadOrder(get(docPath('pedidos', order)).data);
+        // Cada plato nuevo guarda quién lo agregó y cuándo (hora del servidor).
         allow create: if detailMutation(order, dish) && validOrderItem(request.resource.data)
+          && request.resource.data.keys().hasAll(['agregadoPor', 'agregadoPorNombre', 'agregadoEn'])
+          && request.resource.data.agregadoPor == request.auth.uid
+          && request.resource.data.agregadoPorNombre == get(profilePath()).data.nombre
+          && request.resource.data.agregadoEn == request.time
           && currentMenuItem(dish, request.resource.data);
+        // El colaborador solo cambia o retira lo que él agregó; el responsable y Admin, todo.
         allow update: if detailMutation(order, dish) && validOrderItem(request.resource.data)
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['cantidad', 'observaciones']);
-        allow delete: if detailMutation(order, dish);
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['cantidad', 'observaciones'])
+          && (resource.data.get('agregadoPor', '') == request.auth.uid
+            || canManageOrder(get(docPath('pedidos', order)).data));
+        allow delete: if detailMutation(order, dish)
+          && (resource.data.get('agregadoPor', '') == request.auth.uid
+            || canManageOrder(get(docPath('pedidos', order)).data));
       }
     }
 
@@ -785,8 +1154,11 @@ service cloud.firestore {
           || (after.estado == 'cumplida' && before.estado == 'confirmada'
             && reservationChanged(before, after, ['estado', 'pedidoId', 'actualizadoEn'])
             && after.pedidoId is string && after.pedidoId.matches('^[^/]+$')
-            && exists(docPath('pedidos', after.pedidoId))
-            && get(docPath('pedidos', after.pedidoId)).data.mesaId == after.mesaId)
+            && !exists(docPath('pedidos', after.pedidoId))
+            && existsAfter(docPath('pedidos', after.pedidoId))
+            && getAfter(docPath('pedidos', after.pedidoId)).data.meseroId == request.auth.uid
+            && getAfter(docPath('pedidos', after.pedidoId)).data.mesaId == after.mesaId
+            && getAfter(docPath('pedidos', after.pedidoId)).data.estado == 'abierto')
           // No llegaron: solo cuando ya pasó la hora.
           || (after.estado == 'noAsistio' && before.fechaHora <= request.time
             && reservationChanged(before, after, ['estado', 'actualizadoEn']))
@@ -838,15 +1210,16 @@ service cloud.firestore {
     function validPaymentUpdate(id) {
       let before = resource.data;
       let after = request.resource.data;
-      return canCash() && before.estado == 'registrado'
+      return before.estado == 'registrado'
         && before.get('estadoCocina', 'pendiente') == 'entregado'
-        && validOrderShape(after) && after.estado == 'pagado'
+        && after.estado == 'pagado' && canCash() && validOrderShape(after)
         && after.revision == before.revision + 1
         && after.diff(before).affectedKeys().hasOnly(['estado', 'revision', 'actualizadoEn'])
         && !exists(docPath('pagos', id)) && existsAfter(docPath('pagos', id))
         && getAfter(docPath('pagos', id)).data.cobradoPor == request.auth.uid
-        && get(docPath('mesas', before.mesaId)).data.pedidoActivo == id
-        && getAfter(docPath('mesas', before.mesaId)).data.pedidoActivo == null;
+        && (!isTableOrder(before)
+          || (get(docPath('mesas', before.mesaId)).data.pedidoActivo == id
+            && getAfter(docPath('mesas', before.mesaId)).data.pedidoActivo == null));
     }
     match /pagos/{id} {
       allow read: if canCash();
@@ -937,10 +1310,24 @@ service cloud.firestore {
       return v is string && v.trim().size() >= minimum && v.size() <= maximum;
     }
 
+    // Código de barras opcional: GTIN-13 o EAN-8 reservado en codigosBarras/{código}
+    // en el MISMO lote (ese documento solo se puede crear una vez: así no hay dos
+    // insumos con el mismo código). Se fija al crear y no se edita después.
+    function validSupplyBarcode(d) {
+      return !('codigoBarras' in d)
+        ? (!('origenNombre' in d) && !('origenImagen' in d))
+        : (d.codigoBarras is string && d.codigoBarras.matches('^([0-9]{13}|[0-9]{8})$')
+            && d.origenNombre in ['openfoodfacts', 'upcitemdb', 'manual']
+            && (!('origenImagen' in d) || d.origenImagen in ['openfoodfacts', 'upcitemdb', 'camara', 'galeria'])
+            && getAfter(docPath('codigosBarras', d.codigoBarras)).data.insumoId == request.resource.id);
+    }
+
     function validSupplyNew(d) {
       // Sin costoUnitario: el costo vive en costosInsumos (solo Admin).
-      return d.keys().hasOnly(['nombre', 'unidad', 'stock', 'stockMinimo', 'activo', 'creadoEn', 'actualizadoEn'])
+      return d.keys().hasOnly(['nombre', 'unidad', 'stock', 'stockMinimo', 'activo', 'creadoEn', 'actualizadoEn',
+          'codigoBarras', 'origenNombre', 'origenImagen'])
         && d.keys().hasAll(['nombre', 'unidad', 'stock', 'stockMinimo', 'activo', 'creadoEn', 'actualizadoEn'])
+        && validSupplyBarcode(d)
         && inventoryName(d.nombre, 2, 60)
         && d.unidad in ['kg', 'g', 'l', 'ml', 'und']
         && d.stock == 0 && stockInt(d.stockMinimo)
@@ -986,6 +1373,34 @@ service cloud.firestore {
       return supplyStock(id, before, after)
         && getAfter(docPath('movimientosInventario', after.ultimoMovimiento)).data.tipo == 'consumo';
     }
+    match /codigosBarras/{code} {
+      allow read: if canStock() || canConsume();
+      allow create: if canStock()
+        && code.matches('^([0-9]{13}|[0-9]{8})$')
+        && request.resource.data.keys().hasOnly(['insumoId', 'creadoEn'])
+        && request.resource.data.keys().hasAll(['insumoId', 'creadoEn'])
+        && request.resource.data.creadoEn == request.time
+        && getAfter(docPath('insumos', request.resource.data.insumoId)).data.get('codigoBarras', '') == code
+        && !exists(docPath('insumos', request.resource.data.insumoId));
+      allow update, delete: if false;
+    }
+
+    // Foto del insumo (JPEG ya reducido por la app, ≤ 100 KB; Storage no está
+    // disponible en Spark). Mismo criterio que cartaFotos.
+    match /insumoFotos/{item} {
+      allow read: if canStock() || canConsume();
+      allow create, update: if canStock()
+        && request.resource.data.keys().hasOnly(['foto', 'tipo', 'actualizadoEn'])
+        && request.resource.data.keys().hasAll(['foto', 'tipo', 'actualizadoEn'])
+        && request.resource.data.foto is bytes
+        && request.resource.data.foto.size() > 0
+        && request.resource.data.foto.size() <= 100000
+        && request.resource.data.tipo == 'image/jpeg'
+        && request.resource.data.actualizadoEn == request.time
+        && existsAfter(docPath('insumos', item));
+      allow delete: if canStock();
+    }
+
     match /insumos/{id} {
       allow read: if canStock() || canConsume();
       allow create: if canStock() && validSupplyNew(request.resource.data);

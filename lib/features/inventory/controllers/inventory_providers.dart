@@ -1,5 +1,13 @@
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'dart:typed_data';
 
+import 'package:flutter/material.dart' show MaterialPageRoute;
+import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:http/http.dart' as http;
+
+import '../barcode/barcode_scan_page.dart';
+import '../barcode/product_image.dart';
+import '../barcode/product_lookup.dart';
 import '../models/inventory_models.dart';
 import '../repositories/inventory_repository.dart';
 import '../services/inventory_service.dart';
@@ -37,4 +45,42 @@ final supplyCostsProvider = StreamProvider.autoDispose<Map<String, int>>(
 final recipesProvider = StreamProvider.autoDispose<List<Recipe>>(
   (ref) => ref.watch(inventoryRepositoryProvider).watchRecipes(),
   retry: (_, _) => null,
+);
+
+/// Consulta de productos por código de barras (Open Food Facts, luego
+/// UPCitemdb). Las pruebas lo sustituyen.
+final productLookupServiceProvider = Provider<ProductLookupService>((ref) {
+  final client = http.Client();
+  ref.onDispose(client.close);
+  return ProductLookupService(
+    primary: OpenFoodFactsClient(client),
+    secondary: UpcItemDbClient(client),
+  );
+});
+
+final productImageServiceProvider = Provider<ProductImageService>((ref) {
+  final client = http.Client();
+  ref.onDispose(client.close);
+  return ProductImageService(client);
+});
+
+final productPhotoPickerProvider = Provider<ProductPhotoPicker>(
+  (ref) => ImagePickerProductPhotoPicker(),
+);
+
+/// Foto de un insumo (se pide solo al mostrarla).
+final supplyPhotoProvider = FutureProvider.autoDispose
+    .family<Uint8List?, String>(
+      (ref, id) => ref.watch(inventoryRepositoryProvider).fetchSupplyPhoto(id),
+    );
+
+/// Abre el lector de códigos de barras y devuelve el código, o `null` si se
+/// cancela. Las pruebas lo sustituyen (la cámara no existe en ellas).
+typedef BarcodeReader = Future<String?> Function(BuildContext context);
+
+final barcodeReaderProvider = Provider<BarcodeReader>(
+  (ref) =>
+      (context) => Navigator.of(context).push<String>(
+        MaterialPageRoute(builder: (_) => const BarcodeScanPage()),
+      ),
 );

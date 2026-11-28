@@ -1,3 +1,5 @@
+import '../../../core/format/money.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -10,8 +12,6 @@ import '../../inventory/models/inventory_models.dart';
 import '../../orders/widgets/order_async_view.dart';
 import '../controllers/report_providers.dart';
 import '../models/report_models.dart';
-
-String _soles(int cents) => 'S/ ${(cents / 100).toStringAsFixed(2)}';
 
 /// Reportes y estadísticas de Admin y Superadmin: ventas, platos, asistencia
 /// e inventario, por periodo (días de Lima). Solo lectura.
@@ -37,7 +37,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
     child: Column(
       children: [
         Material(
-          color: Colors.white,
+          color: AppColors.surface,
           child: Column(
             children: [
               TabBar(
@@ -89,7 +89,7 @@ Widget _stat(IconData icon, String label, String value) => SizedBox(
 );
 
 /// Barra horizontal proporcional a [fraction] (0–1).
-Widget _bar(double fraction, {Color color = AppColors.blue}) => ClipRRect(
+Widget _bar(double fraction, {Color? color}) => ClipRRect(
   borderRadius: BorderRadius.circular(4),
   child: LinearProgressIndicator(
     value: fraction.clamp(0, 1).toDouble(),
@@ -146,9 +146,17 @@ class SalesTab extends ConsumerWidget {
               spacing: 12,
               runSpacing: 12,
               children: [
-                _stat(Icons.attach_money, 'Total vendido', _soles(r.total)),
+                _stat(
+                  Icons.attach_money,
+                  'Total vendido',
+                  context.money(r.total),
+                ),
                 _stat(Icons.receipt_long, 'Ventas', '${r.count}'),
-                _stat(Icons.trending_up, 'Ticket promedio', _soles(r.average)),
+                _stat(
+                  Icons.trending_up,
+                  'Ticket promedio',
+                  context.money(r.average),
+                ),
                 _stat(
                   Icons.schedule,
                   'Hora pico',
@@ -172,7 +180,7 @@ class SalesTab extends ConsumerWidget {
                     for (final m in PaymentMethod.values)
                       _line(
                         m.label,
-                        _soles(r.byMethod[m]!),
+                        context.money(r.byMethod[m]!),
                         r.total == 0 ? 0 : r.byMethod[m]! / r.total,
                       ),
                   ],
@@ -186,7 +194,7 @@ class SalesTab extends ConsumerWidget {
                     for (final d in r.byDay)
                       _line(
                         d.dateKey,
-                        '${_soles(d.total)} · ${d.count}',
+                        '${context.money(d.total)} · ${d.count}',
                         maxDay == 0 ? 0 : d.total / maxDay,
                       ),
                   ],
@@ -200,7 +208,7 @@ class SalesTab extends ConsumerWidget {
                     for (final c in r.byCashier)
                       _line(
                         c.name,
-                        '${_soles(c.total)} · ${c.count}',
+                        '${context.money(c.total)} · ${c.count}',
                         r.total == 0 ? 0 : c.total / r.total,
                       ),
                   ],
@@ -276,7 +284,7 @@ class _DishesTabState extends ConsumerState<DishesTab> {
               onRefresh: () => ref.invalidate(dishReportProvider(period)),
             ),
             if (r.truncated)
-              const Card(
+              Card(
                 color: AppColors.warnBg,
                 child: ListTile(
                   leading: Icon(Icons.info, color: AppColors.warnFg),
@@ -290,14 +298,14 @@ class _DishesTabState extends ConsumerState<DishesTab> {
               runSpacing: 12,
               children: [
                 _stat(Icons.restaurant_menu, 'Platos vendidos', '${r.units}'),
-                _stat(Icons.attach_money, 'Ingreso', _soles(r.revenue)),
+                _stat(Icons.attach_money, 'Ingreso', context.money(r.revenue)),
                 _stat(Icons.receipt_long, 'Pedidos', '${r.orders}'),
                 _stat(
                   Icons.trending_up,
                   'Margen estimado',
                   r.coveredRevenue == 0
                       ? '—'
-                      : _soles(r.coveredRevenue - r.coveredCost),
+                      : context.money(r.coveredRevenue - r.coveredCost),
                 ),
               ],
             ),
@@ -307,7 +315,7 @@ class _DishesTabState extends ConsumerState<DishesTab> {
                 padding: const EdgeInsets.only(bottom: 8),
                 child: Text(
                   '${r.withoutRecipe} plato(s) sin receta: no entran al margen.',
-                  style: const TextStyle(color: AppColors.inkMuted),
+                  style: TextStyle(color: AppColors.inkMuted),
                 ),
               ),
             if (r.rows.isEmpty)
@@ -328,8 +336,8 @@ class _DishesTabState extends ConsumerState<DishesTab> {
                   ),
                   subtitle: Text(
                     d.cost == null
-                        ? 'Ingreso ${_soles(d.revenue)} · sin receta'
-                        : 'Ingreso ${_soles(d.revenue)} · costo ${_soles(d.cost!)} · margen ${_soles(d.margin!)}',
+                        ? 'Ingreso ${context.money(d.revenue)} · sin receta'
+                        : 'Ingreso ${context.money(d.revenue)} · costo ${context.money(d.cost!)} · margen ${context.money(d.margin!)}',
                   ),
                   trailing: Text(
                     '× ${d.quantity}',
@@ -428,17 +436,21 @@ class InventoryTab extends ConsumerWidget {
             spacing: 12,
             runSpacing: 12,
             children: [
-              _stat(Icons.inventory_2, 'Valor del stock', _soles(r.valuation)),
+              _stat(
+                Icons.inventory_2,
+                'Valor del stock',
+                context.money(r.valuation),
+              ),
               _stat(
                 Icons.shopping_cart,
                 'Compras recibidas',
-                _soles(r.purchased),
+                context.money(r.purchased),
               ),
               _stat(Icons.local_shipping, 'N.º de compras', '${r.purchases}'),
               _stat(
                 Icons.delete_outline,
                 'Mermas (costo)',
-                _soles(r.wasteCost),
+                context.money(r.wasteCost),
               ),
               _stat(Icons.warning_amber, 'Stock bajo', '${r.low.length}'),
               _stat(Icons.remove_shopping_cart, 'Agotados', '${r.out}'),
@@ -495,7 +507,7 @@ class InventoryTab extends ConsumerWidget {
             child: Text(
               'Generado ${LimaTime.formatDateTime(DateTime.now())} (hora de Lima). '
               'El valor y el costo de mermas usan el costo vigente de cada insumo.',
-              style: const TextStyle(fontSize: 12, color: AppColors.inkMuted),
+              style: TextStyle(fontSize: 12, color: AppColors.inkMuted),
             ),
           ),
         ],

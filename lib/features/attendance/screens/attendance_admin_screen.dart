@@ -15,6 +15,7 @@ import '../services/attendance_report.dart';
 import '../services/regularization.dart';
 import '../widgets/regularize_dialog.dart';
 import '../widgets/schedule_dialog.dart';
+import '../../../core/widgets/app_dialog.dart';
 
 /// Administración de asistencia (hora de Lima, sin sanciones automáticas):
 /// resumen del día, historial con filtros, horarios y correcciones.
@@ -506,7 +507,8 @@ class _CorrectionsTab extends ConsumerWidget {
       final controller = TextEditingController();
       final answer = await showDialog<String>(
         context: context,
-        builder: (_) => AlertDialog(
+        builder: (_) => AppDialog(
+          icon: Icons.rule_outlined,
           title: Text(approved ? 'Aprobar solicitud' : 'Rechazar solicitud'),
           content: TextField(
             controller: controller,

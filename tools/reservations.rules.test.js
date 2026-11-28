@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { initializeTestEnvironment, assertSucceeds, assertFails } = require('@firebase/rules-unit-testing');
-const { doc, getDoc, getDocs, collection, setDoc, updateDoc, deleteDoc, serverTimestamp, Timestamp } = require('firebase/firestore');
+const { doc, getDoc, getDocs, collection, setDoc, updateDoc, deleteDoc, writeBatch, serverTimestamp, Timestamp } = require('firebase/firestore');
 
 let env;
 const host = (process.env.FIRESTORE_EMULATOR_HOST || '127.0.0.1:8180').split(':');
@@ -129,8 +129,11 @@ test('sentar: solo confirmadas, enlazadas a un pedido real de la misma mesa', as
   await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), 'pedidos/p4'), { mesaId: '4', meseroId: 'w1',
     meseroNombre: 'Usuario w1', estado: 'abierto', revision: 0, cantidadDetalles: 0, detalleModificado: '',
     creadoEn: Timestamp.now(), actualizadoEn: Timestamp.now() }));
-  await assertSucceeds(patch(db('w1'), 'conf', { estado: 'cumplida', pedidoId: 'p4' }));
-  assert.equal((await getDoc(doc(db('admin'), 'reservaciones/conf'))).data().pedidoId, 'p4');
+  // Un pedido que ya existía (aunque sea de la misma mesa) no se puede enlazar: debe crearse en el mismo lote.
+  await assertFails(patch(db('w1'), 'conf', { estado: 'cumplida', pedidoId: 'p4' }));
+  await assertFails(patch(db('w2'), 'conf', { estado: 'cumplida', pedidoId: 'p4' }));
+  await assertSucceeds(seatBatch(db('w1'), 'w1', 'p4b').commit());
+  assert.equal((await getDoc(doc(db('admin'), 'reservaciones/conf'))).data().pedidoId, 'p4b');
 });
 
 test('«No asistió» solo pasada la hora', async () => {
@@ -155,4 +158,46 @@ test('sin jornada abierta no se edita ni se cancela', async () => {
   await assertFails(getDoc(doc(db('w1'), 'reservaciones/pend')));
   // El administrador está exento.
   await assertSucceeds(patch(db('admin'), 'pend', { estado: 'confirmada' }));
+});
+
+// Sentar = abrir el pedido y marcar la reservación en UN solo lote.
+function seatBatch(database, uid, orderId, { mesa = '4', reservation = 'conf', skipOrder = false } = {}) {
+  const b = writeBatch(database);
+  if (!skipOrder) {
+    b.set(doc(database, 'pedidos', orderId), { mesaId: mesa, meseroId: uid, meseroNombre: `Usuario ${uid}`, estado: 'abierto',
+      revision: 0, cantidadDetalles: 0, detalleModificado: '', creadoEn: now(), actualizadoEn: now() });
+  }
+  b.update(doc(database, 'reservaciones', reservation), { estado: 'cumplida', pedidoId: orderId, actualizadoEn: now() });
+  return b;
+}
+
+test('sentar atómico: el pedido y la reservación cumplida se escriben juntos', async () => {
+  await assertSucceeds(seatBatch(db('w1'), 'w1', 'nuevo').commit());
+  const res = (await getDoc(doc(db('admin'), 'reservaciones/conf'))).data();
+  assert.equal(res.estado, 'cumplida');
+  assert.equal(res.pedidoId, 'nuevo');
+  assert.equal((await getDoc(doc(db('admin'), 'pedidos/nuevo'))).data().estado, 'abierto');
+  // Sentar no ocupa la mesa: se ocupa con el primer plato.
+  assert.equal((await getDoc(doc(db('admin'), 'mesas/4'))).data().pedidoActivo, null);
+});
+
+test('sentar atómico: si el pedido no es válido, la reservación sigue confirmada', async () => {
+  // Pedido de otro mesero, de otra mesa, con platos o sin pedido: todo se rechaza.
+  await assertFails(seatBatch(db('w1'), 'w2', 'x').commit());
+  await assertFails(seatBatch(db('w1'), 'w1', 'x', { mesa: '9' }).commit());
+  await assertFails(seatBatch(db('w1'), 'w1', 'x', { skipOrder: true }).commit());
+  assert.equal((await getDoc(doc(db('admin'), 'reservaciones/conf'))).data().estado, 'confirmada');
+  assert.equal((await getDoc(doc(db('admin'), 'pedidos/x'))).exists(), false);
+});
+
+test('sentar atómico: con la mesa ocupada no se abre pedido ni se cumple la reservación', async () => {
+  await env.withSecurityRulesDisabled((ctx) => updateDoc(doc(ctx.firestore(), 'mesas/4'), { pedidoActivo: 'otro' }));
+  await assertFails(seatBatch(db('w1'), 'w1', 'nuevo').commit());
+  assert.equal((await getDoc(doc(db('admin'), 'reservaciones/conf'))).data().estado, 'confirmada');
+  assert.equal((await getDoc(doc(db('admin'), 'pedidos/nuevo'))).exists(), false);
+});
+
+test('sentar atómico: solo reservaciones confirmadas', async () => {
+  await assertFails(seatBatch(db('w1'), 'w1', 'nuevo', { reservation: 'pend' }).commit());
+  assert.equal((await getDoc(doc(db('admin'), 'pedidos/nuevo'))).exists(), false);
 });

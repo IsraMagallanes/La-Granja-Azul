@@ -33,6 +33,14 @@ class OrderService {
 
   Future<String> open(String tableId, String waiterId) =>
       repository.openOrder(tableId, waiterId);
+
+  /// Pedido sin mesa o para llevar: no usa ninguna mesa.
+  Future<String> openTakeaway(OrderKind kind, String userId) =>
+      repository.openTakeaway(kind, userId);
+
+  /// Un segundo mesero se suma al pedido de una mesa.
+  Future<void> collaborate(String orderId, String actorUid) =>
+      repository.collaborate(orderId, actorUid);
   Future<void> add(String orderId, String dishId, int quantity, String notes) {
     _validate(quantity, notes);
     return repository.addItem(orderId, dishId, quantity, notes.trim());

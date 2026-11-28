@@ -1,3 +1,5 @@
+import '../../../core/format/money.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -10,6 +12,7 @@ import '../../orders/models/order_item.dart';
 import '../../orders/models/restaurant_order.dart';
 import '../controllers/cash_providers.dart';
 import '../models/cash_models.dart';
+import '../../../core/widgets/app_dialog.dart';
 
 /// Cobro de un pedido entregado: detalle, total, método de pago y, en efectivo,
 /// el monto recibido con su vuelto. Si el cobro falla el diálogo se queda
@@ -60,8 +63,8 @@ class _ChargeDialogState extends ConsumerState<ChargeDialog> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            'Mesa ${widget.order.tableId} cobrada y liberada.'
-            '${_method.isCash ? ' Vuelto: ${soles(change)}' : ''}',
+            '${widget.order.kind.hasTable ? '${widget.order.placeLabel} cobrada y liberada.' : '${widget.order.placeLabel} cobrado.'}'
+            '${_method.isCash ? ' Vuelto: ${context.money(change)}' : ''}',
           ),
         ),
       );
@@ -82,8 +85,9 @@ class _ChargeDialogState extends ConsumerState<ChargeDialog> {
         : null;
     return PopScope(
       canPop: !_busy,
-      child: AlertDialog(
-        title: Text('Cobrar · Mesa ${widget.order.tableId}'),
+      child: AppDialog(
+        icon: Icons.point_of_sale,
+        title: Text('Cobrar · ${widget.order.placeLabel}'),
         content: SizedBox(
           width: 460,
           child: SingleChildScrollView(
@@ -106,7 +110,7 @@ class _ChargeDialogState extends ConsumerState<ChargeDialog> {
                               Expanded(
                                 child: Text('${item.quantity} × ${item.name}'),
                               ),
-                              Text(soles(item.subtotalCents)),
+                              Text(context.money(item.subtotalCents)),
                             ],
                           ),
                         ),
@@ -123,8 +127,8 @@ class _ChargeDialogState extends ConsumerState<ChargeDialog> {
                             ),
                           ),
                           Text(
-                            soles(orderTotal(list)),
-                            style: const TextStyle(
+                            context.money(orderTotal(list)),
+                            style: TextStyle(
                               fontWeight: FontWeight.w800,
                               fontSize: 18,
                               color: AppColors.blue,
@@ -163,9 +167,9 @@ class _ChargeDialogState extends ConsumerState<ChargeDialog> {
                   const SizedBox(height: 6),
                   Text(
                     change != null
-                        ? 'Vuelto: ${soles(change)}'
+                        ? 'Vuelto: ${context.money(change)}'
                         : received != null && total != null
-                        ? 'Falta ${soles(total - received)}'
+                        ? 'Falta ${context.money(total - received)}'
                         : 'Vuelto: —',
                     style: const TextStyle(fontWeight: FontWeight.w700),
                   ),

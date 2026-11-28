@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:granja_azul/core/error/app_failure.dart';
 import 'package:granja_azul/features/attendance/models/attendance_models.dart';
+import 'package:granja_azul/features/attendance/models/location_models.dart';
 import 'package:granja_azul/features/attendance/repositories/attendance_repositories.dart';
 import 'package:granja_azul/features/attendance/services/scan_validator.dart';
 import 'package:granja_azul/features/roles/models/user_role.dart';
@@ -75,6 +76,7 @@ class FakeStaffRepository implements StaffRepository {
   final emails = <String>{};
   final changes = <(String, StatusChange)>[];
   final created = <StaffDraft>[];
+  final updates = <(String, StaffDraft)>[];
   final permissionChanges = <(String, bool)>[];
   bool resetEmailSent = true;
   bool verificationSent = true;
@@ -109,7 +111,9 @@ class FakeStaffRepository implements StaffRepository {
     StaffMember current,
     StaffDraft draft, {
     required AppUser actor,
-  }) async {}
+  }) async {
+    updates.add((current.uid, draft));
+  }
 
   @override
   Future<void> changeStatus(
@@ -239,6 +243,12 @@ class FakeQrScanRepository implements QrScanRepository {
   final states = <String, AttendanceState>{};
   final commits = <String>[];
 
+  /// Ubicación oficial configurada (`null`: sin validación GPS).
+  AttendanceLocationConfig? locationConfig;
+
+  /// Ubicación guardada con cada marcación aceptada.
+  final locations = <LocationRecord?>[];
+
   /// Roles de los escáneres (el servidor los conoce por el perfil).
   final roles = <String, UserRole>{};
 
@@ -253,11 +263,16 @@ class FakeQrScanRepository implements QrScanRepository {
   Future<AttendanceState?> fetchState(String uid) async => states[uid];
 
   @override
+  Future<AttendanceLocationConfig?> fetchLocationConfig() async =>
+      locationConfig;
+
+  @override
   Future<DateTime> commit({
     required QrToken token,
     required String uid,
     required PunchType type,
     required AttendanceState? state,
+    LocationRecord? location,
   }) async {
     final role = roles[uid];
     final stored = states[uid];
@@ -276,6 +291,7 @@ class FakeQrScanRepository implements QrScanRepository {
       tokenId: token.id,
     );
     commits.add('${type.value}:$uid');
+    locations.add(location);
     return serverTime;
   }
 }

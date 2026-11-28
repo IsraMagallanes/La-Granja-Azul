@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:granja_azul/features/settings/controllers/settings_providers.dart';
 import 'package:granja_azul/app.dart';
 import 'package:granja_azul/features/auth/controllers/auth_providers.dart';
 import 'package:granja_azul/features/roles/models/user_role.dart';
@@ -22,6 +23,8 @@ Future<FakeAuthRepository> pumpApp(
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
+        // El dispositivo de pruebas es en_US: se fija el español de la app.
+        deviceLocaleProvider.overrideWithValue(const Locale('es', 'PE')),
         authRepositoryProvider.overrideWithValue(auth),
         userRepositoryProvider.overrideWithValue(users),
       ],

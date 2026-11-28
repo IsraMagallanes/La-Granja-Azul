@@ -44,9 +44,9 @@ class SectionHeader extends StatelessWidget {
         children: [
           Text(
             title,
-            style: text.titleLarge?.copyWith(
-              color: AppColors.blueDark,
-              fontWeight: FontWeight.w700,
+            style: text.headlineSmall?.copyWith(
+              color: AppColors.heading,
+              fontWeight: FontWeight.w800,
             ),
           ),
           if (subtitle != null)
@@ -86,10 +86,15 @@ class StateMessage extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              CircleAvatar(
-                radius: 36,
-                backgroundColor: AppColors.blueSoft,
-                child: Icon(icon, size: 36, color: AppColors.blue),
+              Container(
+                width: 96,
+                height: 96,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: AppColors.blueMist,
+                  border: Border.all(color: AppColors.blueSoft, width: 8),
+                ),
+                child: Icon(icon, size: 38, color: AppColors.blue),
               ),
               const SizedBox(height: 16),
               Text(

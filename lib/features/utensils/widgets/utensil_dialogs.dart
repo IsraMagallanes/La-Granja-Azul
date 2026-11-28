@@ -11,6 +11,8 @@ import '../../users/models/app_user.dart';
 import '../controllers/utensil_providers.dart';
 import '../models/utensil_models.dart';
 import '../services/utensil_service.dart';
+import '../../../core/widgets/form_kit.dart';
+import '../../../core/widgets/app_dropdown.dart';
 
 AppUser actorOf(WidgetRef ref) {
   final session = ref.read(sessionProvider).value;
@@ -76,7 +78,7 @@ class _UtensilDialogState extends ConsumerState<UtensilDialog> {
     onSubmit: _save,
     content: Form(
       key: _form,
-      child: Column(
+      child: FieldColumn(
         children: [
           TextFormField(
             controller: _name,
@@ -191,7 +193,7 @@ class _UtensilMovementDialogState extends ConsumerState<UtensilMovementDialog> {
           ),
       content: Form(
         key: _form,
-        child: Column(
+        child: FieldColumn(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
@@ -207,7 +209,7 @@ class _UtensilMovementDialogState extends ConsumerState<UtensilMovementDialog> {
                 onSelectionChanged: (s) => setState(() => _increase = s.first),
               ),
             if (kind.toWaiter)
-              DropdownButtonFormField<WaiterRef>(
+              AppDropdown<WaiterRef>(
                 initialValue: _waiter,
                 isExpanded: true,
                 decoration: const InputDecoration(labelText: 'Mesero'),

@@ -1,5 +1,6 @@
 import '../../users/models/app_user.dart';
 import '../models/attendance_models.dart';
+import '../models/location_models.dart';
 import '../models/schedule.dart';
 
 /// App del personal: consulta su propia asistencia y pide correcciones.
@@ -28,19 +29,40 @@ abstract interface class QrScanRepository {
   Future<QrToken?> fetchToken(String tokenId);
   Future<AttendanceState?> fetchState(String uid);
 
+  /// Ubicación oficial del restaurante; `null` si aún no se configuró (en ese
+  /// caso la asistencia se registra sin ubicación).
+  Future<AttendanceLocationConfig?> fetchLocationConfig();
+
   /// Registra de forma atómica la entrada o salida de [uid] con la hora del
   /// servidor y la devuelve. Lanza si las reglas del servidor lo rechazan.
+  /// [location], ya evaluada, se guarda en el mismo lote; las reglas la
+  /// recalculan y la rechazan si no es coherente.
   Future<DateTime> commit({
     required QrToken token,
     required String uid,
     required PunchType type,
     required AttendanceState? state,
+    LocationRecord? location,
   });
 }
 
 abstract interface class AttendanceAdminRepository {
   Stream<List<AttendanceRecord>> watchRange(DateTime from, DateTime to);
   Stream<List<Schedule>> watchSchedules();
+
+  Stream<AttendanceLocationConfig?> watchLocationConfig();
+
+  Future<void> saveLocationConfig(
+    AppUser actor,
+    AttendanceLocationConfig config,
+  );
+
+  /// Jornadas abiertas con su ubicación de entrada (mapa de activos).
+  Stream<List<AttendanceRecord>> watchOpenWithLocation();
+
+  /// Borra las coordenadas de las marcaciones anteriores a [cutoff]; conserva
+  /// el registro de asistencia. Devuelve cuántas jornadas depuró.
+  Future<int> purgeLocationsBefore(DateTime cutoff);
 
   Future<void> saveSchedule(AppUser actor, Schedule schedule);
 
@@ -75,4 +97,3 @@ abstract interface class AttendanceAdminRepository {
     required String respuesta,
   });
 }
-

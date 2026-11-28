@@ -1,15 +1,22 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/validators/validators.dart';
+import '../../identity/controllers/identity_providers.dart';
+import '../../identity/models/identity_models.dart';
 import '../../roles/models/user_role.dart';
 import '../models/document_type.dart';
 import '../models/staff_draft.dart';
 import '../models/staff_member.dart';
+import '../../../core/widgets/app_dialog.dart';
+import '../../../core/widgets/form_kit.dart';
+import '../../../core/widgets/app_dropdown.dart';
 
-/// Formulario de alta o edición. En edición el documento y el correo son de
-/// solo lectura (los índices de unicidad no se modifican).
-class StaffFormDialog extends StatefulWidget {
+/// Formulario de alta o edición. El documento (tipo y número) puede corregirse
+/// también en edición; el correo es de solo lectura. La consulta de identidad
+/// solo sugiere nombres y apellidos: nunca bloquea el registro manual.
+class StaffFormDialog extends ConsumerStatefulWidget {
   const StaffFormDialog({
     super.key,
     required this.assignableRoles,
@@ -30,10 +37,10 @@ class StaffFormDialog extends StatefulWidget {
   );
 
   @override
-  State<StaffFormDialog> createState() => _StaffFormDialogState();
+  ConsumerState<StaffFormDialog> createState() => _StaffFormDialogState();
 }
 
-class _StaffFormDialogState extends State<StaffFormDialog> {
+class _StaffFormDialogState extends ConsumerState<StaffFormDialog> {
   final _formKey = GlobalKey<FormState>();
   late final _nombres = TextEditingController(text: widget.existing?.nombres);
   late final _apellidos = TextEditingController(
@@ -54,6 +61,14 @@ class _StaffFormDialogState extends State<StaffFormDialog> {
   late DateTime _ingreso = widget.existing?.fechaIngreso ?? DateTime.now();
 
   bool get _editing => widget.existing != null;
+
+  bool _looking = false;
+  String? _lookupMessage;
+  bool _lookupFailed = false;
+
+  /// Último documento consultado con éxito: no se vuelve a consultar (cada
+  /// consulta consume la cuota del plan).
+  String? _lastLookup;
 
   @override
   void dispose() {
@@ -80,6 +95,64 @@ class _StaffFormDialogState extends State<StaffFormDialog> {
     if (picked != null) setState(() => _ingreso = picked);
   }
 
+  IdentityKind get _kind =>
+      _type == DocumentType.dni ? IdentityKind.dni : IdentityKind.ce;
+
+  Future<void> _lookup() async {
+    final error = _type.validate(_documento.text);
+    if (error != null) {
+      setState(() {
+        _lookupFailed = true;
+        _lookupMessage = error;
+      });
+      return;
+    }
+    final key = '${_kind.name}:${_type.normalize(_documento.text)}';
+    if (key == _lastLookup) {
+      setState(() {
+        _lookupFailed = false;
+        _lookupMessage =
+            'Este documento ya se consultó. Los datos siguen en el formulario.';
+      });
+      return;
+    }
+    setState(() {
+      _looking = true;
+      _lookupMessage = null;
+    });
+    try {
+      final person = await ref
+          .read(identityLookupServiceProvider)
+          .lookup(_kind, _documento.text);
+      if (!mounted) return;
+      setState(() {
+        _nombres.text = person.nombres;
+        _apellidos.text = person.apellidos;
+        _lastLookup = key;
+        _lookupFailed = false;
+        _lookupMessage =
+            'Datos completados. Revísalos y corrígelos si hace falta.';
+      });
+    } on IdentityLookupException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _lookupFailed = true;
+        _lookupMessage = e.kind == IdentityFailureKind.invalidNumber
+            ? e.message
+            : '${e.message} Puedes completar los datos manualmente.';
+      });
+    } on Object {
+      if (!mounted) return;
+      setState(() {
+        _lookupFailed = true;
+        _lookupMessage =
+            'No se pudo consultar. Puedes completar los datos manualmente.';
+      });
+    } finally {
+      if (mounted) setState(() => _looking = false);
+    }
+  }
+
   void _submit() {
     if (!_formKey.currentState!.validate() || _role == null) return;
     Navigator.pop(
@@ -101,98 +174,189 @@ class _StaffFormDialogState extends State<StaffFormDialog> {
   @override
   Widget build(BuildContext context) {
     final digits = [FilteringTextInputFormatter.digitsOnly];
-    return AlertDialog(
+    return AppDialog(
+      icon: _editing ? Icons.edit_outlined : Icons.person_add_alt_1_outlined,
       title: Text(_editing ? 'Editar trabajador' : 'Nuevo trabajador'),
+      subtitle: _editing
+          ? 'Actualiza los datos del trabajador.'
+          : 'Registra a una persona del equipo y asígnale un rol.',
       content: SizedBox(
-        width: 460,
+        width: 520,
         child: Form(
           key: _formKey,
           child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
+            child: FormStack(
               children: [
-                TextFormField(
-                  controller: _nombres,
-                  decoration: const InputDecoration(labelText: 'Nombres'),
-                  validator: (v) => Validators.persona(v, field: 'Los nombres'),
-                ),
-                TextFormField(
-                  controller: _apellidos,
-                  decoration: const InputDecoration(labelText: 'Apellidos'),
-                  validator: (v) =>
-                      Validators.persona(v, field: 'Los apellidos'),
-                ),
-                const SizedBox(height: 8),
-                DropdownButtonFormField<DocumentType>(
-                  initialValue: _type,
-                  decoration: const InputDecoration(
-                    labelText: 'Tipo de documento',
-                  ),
-                  items: [
-                    for (final t in DocumentType.values)
-                      DropdownMenuItem(value: t, child: Text(t.label)),
+                FormSection(
+                  title: 'Datos personales',
+                  children: [
+                    FormRow(
+                      children: [
+                        TextFormField(
+                          controller: _nombres,
+                          decoration: const InputDecoration(
+                            labelText: 'Nombres',
+                          ),
+                          validator: (v) =>
+                              Validators.persona(v, field: 'Los nombres'),
+                        ),
+                        TextFormField(
+                          controller: _apellidos,
+                          decoration: const InputDecoration(
+                            labelText: 'Apellidos',
+                          ),
+                          validator: (v) =>
+                              Validators.persona(v, field: 'Los apellidos'),
+                        ),
+                      ],
+                    ),
+                    FormRow(
+                      flex: const [5, 6],
+                      children: [
+                        AppDropdown<DocumentType>(
+                          isExpanded: true,
+                          initialValue: _type,
+                          decoration: const InputDecoration(
+                            labelText: 'Tipo de documento',
+                          ),
+                          items: [
+                            for (final t in DocumentType.values)
+                              DropdownMenuItem(value: t, child: Text(t.label)),
+                          ],
+                          onChanged: (v) => setState(() {
+                            _type = v!;
+                            _lookupMessage = null;
+                          }),
+                        ),
+                        TextFormField(
+                          controller: _documento,
+                          decoration: InputDecoration(
+                            labelText: _type.label,
+                            counterText: '',
+                          ),
+                          keyboardType: _type == DocumentType.dni
+                              ? TextInputType.number
+                              : TextInputType.text,
+                          inputFormatters: _type == DocumentType.dni
+                              ? digits
+                              : null,
+                          maxLength: _type == DocumentType.dni ? 8 : 12,
+                          validator: _type.validate,
+                        ),
+                      ],
+                    ),
+                    if (_editing)
+                      const InfoBanner(
+                        'Corrige el documento solo si estaba mal registrado. '
+                        'El trabajador conserva su historial.',
+                      ),
+                    if (ref
+                        .watch(identityLookupServiceProvider)
+                        .isAvailable(_kind))
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: OutlinedButton.icon(
+                          onPressed: _looking ? null : _lookup,
+                          icon: _looking
+                              ? const SizedBox(
+                                  width: 16,
+                                  height: 16,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : const Icon(Icons.search),
+                          label: Text(
+                            _looking
+                                ? 'Consultando…'
+                                : 'Consultar y completar nombres',
+                          ),
+                        ),
+                      )
+                    else
+                      const InfoBanner(
+                        'La consulta automática no está disponible. '
+                        'Completa los datos manualmente.',
+                      ),
+                    if (_lookupMessage != null)
+                      InfoBanner(
+                        _lookupMessage!,
+                        danger: _lookupFailed,
+                        icon: _lookupFailed
+                            ? Icons.error_outline
+                            : Icons.check_circle_outline,
+                      ),
                   ],
-                  onChanged: _editing
-                      ? null
-                      : (v) => setState(() => _type = v!),
                 ),
-                TextFormField(
-                  controller: _documento,
-                  enabled: !_editing,
-                  decoration: InputDecoration(labelText: _type.label),
-                  keyboardType: _type == DocumentType.dni
-                      ? TextInputType.number
-                      : TextInputType.text,
-                  inputFormatters: _type == DocumentType.dni ? digits : null,
-                  maxLength: _type == DocumentType.dni ? 8 : 12,
-                  validator: _type.validate,
-                ),
-                TextFormField(
-                  controller: _email,
-                  enabled: !_editing,
-                  decoration: const InputDecoration(labelText: 'Correo'),
-                  keyboardType: TextInputType.emailAddress,
-                  validator: Validators.email,
-                ),
-                TextFormField(
-                  controller: _celular,
-                  decoration: const InputDecoration(
-                    labelText: 'Celular',
-                    prefixText: '+51 ',
-                  ),
-                  keyboardType: TextInputType.phone,
-                  inputFormatters: digits,
-                  maxLength: 9,
-                  validator: Validators.celular,
-                ),
-                TextFormField(
-                  controller: _alterno,
-                  decoration: const InputDecoration(
-                    labelText: 'Celular alternativo / emergencia (opcional)',
-                    prefixText: '+51 ',
-                  ),
-                  keyboardType: TextInputType.phone,
-                  inputFormatters: digits,
-                  maxLength: 9,
-                  validator: Validators.celularOpcional,
-                ),
-                DropdownButtonFormField<UserRole>(
-                  initialValue: _role,
-                  decoration: const InputDecoration(labelText: 'Rol'),
-                  items: [
-                    for (final r in widget.assignableRoles)
-                      DropdownMenuItem(value: r, child: Text(r.label)),
+                FormSection(
+                  title: 'Contacto',
+                  subtitle: 'El correo es el acceso a la aplicación.',
+                  children: [
+                    TextFormField(
+                      controller: _email,
+                      enabled: !_editing,
+                      decoration: const InputDecoration(
+                        labelText: 'Correo',
+                        prefixIcon: Icon(Icons.mail_outline),
+                      ),
+                      keyboardType: TextInputType.emailAddress,
+                      validator: Validators.email,
+                    ),
+                    FormRow(
+                      children: [
+                        TextFormField(
+                          controller: _celular,
+                          decoration: const InputDecoration(
+                            labelText: 'Celular',
+                            prefixText: '+51 ',
+                            counterText: '',
+                          ),
+                          keyboardType: TextInputType.phone,
+                          inputFormatters: digits,
+                          maxLength: 9,
+                          validator: Validators.celular,
+                        ),
+                        TextFormField(
+                          controller: _alterno,
+                          decoration: const InputDecoration(
+                            labelText: 'Celular alternativo (opcional)',
+                            prefixText: '+51 ',
+                            counterText: '',
+                          ),
+                          keyboardType: TextInputType.phone,
+                          inputFormatters: digits,
+                          maxLength: 9,
+                          validator: Validators.celularOpcional,
+                        ),
+                      ],
+                    ),
                   ],
-                  validator: (v) => v == null ? 'Selecciona un rol.' : null,
-                  onChanged: (v) => setState(() => _role = v),
                 ),
-                const SizedBox(height: 8),
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Fecha de ingreso'),
-                  subtitle: Text(StaffMember.formatDate(_ingreso)),
-                  trailing: const Icon(Icons.calendar_today),
-                  onTap: _pickDate,
+                FormSection(
+                  title: 'Puesto',
+                  children: [
+                    FormRow(
+                      children: [
+                        AppDropdown<UserRole>(
+                          isExpanded: true,
+                          initialValue: _role,
+                          decoration: const InputDecoration(labelText: 'Rol'),
+                          items: [
+                            for (final r in widget.assignableRoles)
+                              DropdownMenuItem(value: r, child: Text(r.label)),
+                          ],
+                          validator: (v) =>
+                              v == null ? 'Selecciona un rol.' : null,
+                          onChanged: (v) => setState(() => _role = v),
+                        ),
+                        PickerField(
+                          label: 'Fecha de ingreso',
+                          value: StaffMember.formatDate(_ingreso),
+                          onTap: _pickDate,
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
               ],
             ),

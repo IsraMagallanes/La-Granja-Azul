@@ -33,30 +33,36 @@ async function open(database,uid,id,table='1') {
   return runTransaction(database,async tx=>{
     const ref=doc(database,'mesas',table);const d=(await tx.get(ref)).data();
     if(!d.activo || d.pedidoActivo!==null) throw Error('Mesa ocupada o inactiva');
-    tx.set(doc(database,'pedidos',id),orderData(uid,table));tx.update(ref,{pedidoActivo:id});
+    // Abrir el pedido NO ocupa la mesa (se ocupa con el primer plato).
+    tx.set(doc(database,'pedidos',id),orderData(uid,table));
   });
 }
 async function item(database,id,{quantity=2,notes='Sin sal',mode='add',patch={}}={}) {
   return runTransaction(database,async tx=>{
     const ref=doc(database,'pedidos',id); const order=(await tx.get(ref)).data();
+    const tableRef=doc(database,'mesas',order.mesaId);const linked=(await tx.get(tableRef)).data().pedidoActivo;
     const line=doc(database,'pedidos',id,'detalles','pollo');
     const existing=(await tx.get(line)).data();
     let data;
     if(mode==='add') {
       const dish=(await tx.get(doc(database,'carta/pollo'))).data();
-      data={nombre:dish.nombre,precio:dish.precio,cantidad:quantity,observaciones:notes,...patch};
+      data={nombre:dish.nombre,precio:dish.precio,cantidad:quantity,observaciones:notes,agregadoPor:database.uid,agregadoPorNombre:'Usuario '+database.uid,agregadoEn:serverTimestamp(),...patch};
     } else if(mode==='edit') data={...existing,cantidad:quantity,observaciones:notes,...patch};
     if(mode==='remove') tx.delete(line);else tx.set(line,data);
+    const count=order.cantidadDetalles+(mode==='add'?1:mode==='remove'?-1:0);
+    if(mode==='add'&&order.cantidadDetalles===0){if(linked===null)tx.update(tableRef,{pedidoActivo:id});}
+    else if(count===0&&linked===id)tx.update(tableRef,{pedidoActivo:null});
     tx.update(ref,{revision:order.revision+1,cantidadDetalles:order.cantidadDetalles+(mode==='add'?1:mode==='remove'?-1:0),detalleModificado:'pollo',actualizadoEn:serverTimestamp()});
   });
 }
 async function status(database,id,state,uid,patch={}) {
   return runTransaction(database,async tx=>{
     const ref=doc(database,'pedidos',id);const d=(await tx.get(ref)).data();
+    const mesa=(await tx.get(doc(database,'mesas',d.mesaId))).data();
     const why=state==='cancelado'?{motivoCancelacion:'Cliente se fue',canceladoPor:uid}
       :state==='registrado'?{estadoCocina:'pendiente',registradoEn:serverTimestamp()}:{};
     tx.update(ref,{estado:state,revision:d.revision+1,actualizadoEn:serverTimestamp(),...why,...patch});
-    if(state==='cancelado')tx.update(doc(database,'mesas',d.mesaId),{pedidoActivo:null});
+    if(state==='cancelado'&&mesa.pedidoActivo===id)tx.update(doc(database,'mesas',d.mesaId),{pedidoActivo:null});
   });
 }
 test('admin y super crean y editan mesas; número único y capacidad válida',async()=>{
@@ -72,19 +78,28 @@ test('admin y super crean y editan mesas; número único y capacidad válida',as
   await assertFails(deleteDoc(doc(db('super'),'mesas/1')));
 });
 test('dos meseros simultáneos: solo un pedido adquiere la mesa',async()=>{
-  const results=await Promise.allSettled([open(db('w1'),'w1','a'),open(db('w2'),'w2','b')]);
+  // Abrir pedidos no ocupa la mesa: ambos pueden abrir el suyo...
+  await open(db('w1'),'w1','a');await open(db('w2'),'w2','b');
+  assert.equal((await getDoc(doc(db('admin'),'mesas/1'))).data().pedidoActivo,null);
+  // ...pero la mesa la ocupa el primero que registra un plato.
+  const results=await Promise.allSettled([item(db('w1'),'a'),item(db('w2'),'b')]);
   assert.equal(results.filter(r=>r.status==='fulfilled').length,1);
-  const orders=await getDocs(collection(db('admin'),'pedidos'));assert.equal(orders.size,1);
-  const table=(await getDoc(doc(db('admin'),'mesas/1'))).data();assert.equal(table.pedidoActivo,orders.docs[0].id);
+  const table=(await getDoc(doc(db('admin'),'mesas/1'))).data();
+  assert.ok(['a','b'].includes(table.pedidoActivo));
 });
-test('no se puede crear pedido sin bloquear mesa o en mesa inactiva',async()=>{
-  await assertFails(setDoc(doc(db('w1'),'pedidos/a'),orderData('w1')));
-  await updateDoc(doc(db('admin'),'mesas/1'),{activo:false});
-  const database=db('w1');const batch=writeBatch(database);batch.set(doc(database,'pedidos/a'),orderData('w1'));batch.update(doc(database,'mesas/1'),{pedidoActivo:'a'});
+test('no se crea pedido en mesa inactiva u ocupada, ni tocando la mesa al abrirlo',async()=>{
+  await assertSucceeds(setDoc(doc(db('w1'),'pedidos/a'),orderData('w1')));
+  // Abrir no puede ocupar la mesa en el mismo lote.
+  const database=db('w1');const batch=writeBatch(database);batch.set(doc(database,'pedidos/x'),orderData('w1'));batch.update(doc(database,'mesas/1'),{pedidoActivo:'x'});
   await assertFails(batch.commit());
+  await updateDoc(doc(db('admin'),'mesas/1'),{activo:false});
+  await assertFails(setDoc(doc(db('w1'),'pedidos/b'),orderData('w1')));
+  await updateDoc(doc(db('admin'),'mesas/1'),{activo:true});
+  await item(db('w1'),'a'); // ocupa la mesa
+  await assertFails(setDoc(doc(db('w2'),'pedidos/c'),orderData('w2')));
 });
 test('no se puede desactivar, borrar ni liberar una mesa ocupada por fuera del pedido',async()=>{
-  await open(db('w1'),'w1','a');
+  await open(db('w1'),'w1','a');await item(db('w1'),'a');
   for(const uid of ['admin','super','w1']) {
     await assertFails(updateDoc(doc(db(uid),'mesas/1'),{activo:false}));
     await assertFails(updateDoc(doc(db(uid),'mesas/1'),{pedidoActivo:null}));
@@ -100,7 +115,7 @@ test('cancelar libera la mesa atómicamente y permite un nuevo pedido',async()=>
 test('pedido vacío no se registra, y registrado es inmutable y mantiene mesa ocupada',async()=>{
   await open(db('w1'),'w1','a');await assertFails(status(db('w1'),'a','registrado'));
   await item(db('w1'),'a');await assertSucceeds(status(db('w1'),'a','registrado'));
-  await assertFails(item(db('w1'),'a',{mode:'edit'}));await assertFails(status(db('admin'),'a','cancelado','admin'));
+  await assertFails(item(db('w1'),'a',{mode:'edit'}));await assertFails(status(db('admin'),'a','cancelado','admin',{motivoCancelacion:'x'}));
   await assertFails(status(db('admin'),'a','abierto'));await assert.rejects(open(db('w2'),'w2','b'),/ocupada/);
   const database=db('w2');const batch=writeBatch(database);batch.set(doc(database,'pedidos/b'),orderData('w2'));batch.update(doc(database,'mesas/1'),{pedidoActivo:'b'});await assertFails(batch.commit());
 });
@@ -131,7 +146,10 @@ test('no se agregan platos no disponibles ni categorías inactivas',async()=>{
 });
 test('mesero no lee ni modifica pedidos ajenos; no cambia responsable, mesa ni fecha',async()=>{
   await open(db('w1'),'w1','a');
+  // Conocer el id no da acceso: otro mesero no lo lee, no lo edita ni lo lista (colaborar es una escritura aparte).
   await assertFails(getDoc(doc(db('w2'),'pedidos/a')));await assertFails(item(db('w2'),'a'));
+  await item(db('w1'),'a');await status(db('w1'),'a','registrado');await assertFails(getDoc(doc(db('w2'),'pedidos/a')));
+  await assertFails(getDoc(doc(db('w2'),'pedidos/a/detalles/pollo')));
   await assertFails(getDocs(collection(db('w1'),'pedidos')));
   await assertSucceeds(getDocs(query(collection(db('w1'),'pedidos'),where('meseroId','==','w1'))));
   for(const patch of [{meseroId:'w2'},{meseroNombre:'Falso'},{mesaId:'2'},{creadoEn:serverTimestamp()}])
@@ -324,4 +342,120 @@ test('el estado de cocina es legible para quien ve el pedido y no para ajenos',a
   await assertSucceeds(getDoc(doc(db('w1'),'pedidos/a')));
   await assertFails(getDoc(doc(db('w2'),'pedidos/a')));
   await assertFails(getDoc(doc(anon(),'pedidos/a')));
+});
+
+// ------------------------------------------- Mesa ocupada solo con un pedido real
+const mesa=async()=> (await getDoc(doc(db('admin'),'mesas/1'))).data().pedidoActivo;
+const seedTable=(fields)=>env.withSecurityRulesDisabled(ctx=>updateDoc(doc(ctx.firestore(),'mesas/1'),fields));
+const seedOrder=(id,fields)=>env.withSecurityRulesDisabled(ctx=>setDoc(doc(ctx.firestore(),'pedidos',id),
+  {mesaId:'1',meseroId:'w1',meseroNombre:'Usuario w1',estado:'abierto',revision:0,cantidadDetalles:0,detalleModificado:'',
+   creadoEn:new Date(),actualizadoEn:new Date(),...fields}));
+
+test('un pedido vacío NO ocupa la mesa; el primer plato sí',async()=>{
+  await open(db('w1'),'w1','a');
+  assert.equal(await mesa(),null);
+  await assertSucceeds(item(db('w1'),'a'));
+  assert.equal(await mesa(),'a');
+});
+
+test('el segundo mesero puede abrir pedido pero no puede ocupar una mesa ya ocupada',async()=>{
+  await open(db('w1'),'w1','a');await open(db('w2'),'w2','b');
+  await item(db('w1'),'a');
+  await assertFails(item(db('w2'),'b'));
+  assert.equal(await mesa(),'a');
+  // Ni forzando la mesa a su nombre.
+  const d=db('w2');const batch=writeBatch(d);
+  batch.update(doc(d,'mesas/1'),{pedidoActivo:'b'});
+  await assertFails(batch.commit());
+});
+
+test('no se ocupa la mesa sin un pedido real con su primer plato',async()=>{
+  await open(db('w1'),'w1','a');
+  await assertFails(updateDoc(doc(db('w1'),'mesas/1'),{pedidoActivo:'a'})); // sin plato
+  await assertFails(updateDoc(doc(db('w2'),'mesas/1'),{pedidoActivo:'a'})); // de otro mesero
+  await assertFails(updateDoc(doc(db('w1'),'mesas/1'),{pedidoActivo:'fantasma'}));
+  assert.equal(await mesa(),null);
+});
+
+test('retirar el último plato libera la mesa; si quedan platos, sigue ocupada',async()=>{
+  await open(db('w1'),'w1','a');await item(db('w1'),'a');
+  assert.equal(await mesa(),'a');
+  await assertSucceeds(item(db('w1'),'a',{mode:'remove'}));
+  assert.equal(await mesa(),null);
+  await assertSucceeds(open(db('w2'),'w2','b'));await assertSucceeds(item(db('w2'),'b'));
+  assert.equal(await mesa(),'b');
+});
+
+test('cancelar un pedido con platos libera su mesa y permite uno nuevo',async()=>{
+  await open(db('w1'),'w1','a');await item(db('w1'),'a');
+  await assertSucceeds(status(db('w1'),'a','cancelado','w1'));
+  assert.equal(await mesa(),null);
+  await open(db('w2'),'w2','b');await assertSucceeds(item(db('w2'),'b'));
+});
+
+test('cancelar un pedido vacío NUNCA libera la mesa de otro pedido activo',async()=>{
+  await open(db('w1'),'w1','a');await setDoc(doc(db('w2'),'pedidos/b'),orderData('w2'));await setDoc(doc(db('w2'),'pedidos/c'),orderData('w2'));
+  await item(db('w1'),'a');
+  await assertSucceeds(status(db('w2'),'b','cancelado','w2'));
+  assert.equal(await mesa(),'a');
+  // Aunque el cliente intente liberarla en el mismo lote.
+  const d=db('w2');const batch=writeBatch(d);
+  batch.update(doc(d,'pedidos/c'),{estado:'cancelado',revision:1,actualizadoEn:serverTimestamp(),motivoCancelacion:'Cliente se fue',canceladoPor:'w2'});
+  batch.update(doc(d,'mesas/1'),{pedidoActivo:null});
+  await assertFails(batch.commit());
+  assert.equal(await mesa(),'a');
+});
+
+test('un pedido registrado sin cobrar lo cancela un Admin con motivo y libera la mesa',async()=>{
+  await open(db('w1'),'w1','a');await item(db('w1'),'a');await status(db('w1'),'a','registrado');
+  // Mesero, cocina y caja no.
+  for(const uid of ['w1','k','cash']) await assertFails(status(db(uid),'a','cancelado',uid));
+  // Sin motivo o con uno corto, no.
+  await assertFails(status(db('admin'),'a','cancelado','admin',{motivoCancelacion:'x'}));
+  await assertSucceeds(status(db('admin'),'a','cancelado','admin'));
+  const order=(await getDoc(doc(db('admin'),'pedidos/a'))).data();
+  assert.equal(order.estado,'cancelado');assert.equal(order.canceladoPor,'admin');assert.ok(order.motivoCancelacion);
+  assert.equal(await mesa(),null);
+  await open(db('w2'),'w2','b');await assertSucceeds(item(db('w2'),'b'));
+});
+
+test('cancelar un registrado ya avanzado en cocina también es posible; uno cobrado no',async()=>{
+  await seedTable({pedidoActivo:'r'});
+  await seedOrder('r',{estado:'registrado',cantidadDetalles:1,estadoCocina:'listo',registradoEn:new Date(),listoEn:new Date()});
+  await assertSucceeds(status(db('super'),'r','cancelado','super'));
+  assert.equal(await mesa(),null);
+  await seedOrder('paid',{estado:'pagado',cantidadDetalles:1,estadoCocina:'entregado',registradoEn:new Date()});
+  await assertFails(status(db('admin'),'paid','cancelado','admin'));
+});
+
+test('el cancelado de un registrado no libera una mesa que tiene otro pedido',async()=>{
+  await seedTable({pedidoActivo:'otro'});
+  await seedOrder('r',{estado:'registrado',cantidadDetalles:1,estadoCocina:'pendiente',registradoEn:new Date()});
+  const d=db('admin');const batch=writeBatch(d);
+  batch.update(doc(d,'pedidos/r'),{estado:'cancelado',revision:1,actualizadoEn:serverTimestamp(),motivoCancelacion:'Cliente se fue',canceladoPor:'admin'});
+  batch.update(doc(d,'mesas/1'),{pedidoActivo:null});
+  await assertFails(batch.commit());
+  assert.equal(await mesa(),'otro');
+});
+
+test('un pedido antiguo vacío que dejó la mesa ocupada se puede cancelar y libera la mesa',async()=>{
+  await seedTable({pedidoActivo:'viejo'});
+  await seedOrder('viejo',{});
+  await assertSucceeds(status(db('w1'),'viejo','cancelado','w1'));
+  assert.equal(await mesa(),null);
+});
+
+test('un pedido antiguo vacío que ya tiene la mesa puede recibir su primer plato',async()=>{
+  await seedTable({pedidoActivo:'viejo'});
+  await seedOrder('viejo',{});
+  await assertSucceeds(item(db('w1'),'viejo'));
+  assert.equal(await mesa(),'viejo');
+});
+
+test('un pedido registrado y ya entregado, sin cobrar, también se puede cancelar (límite de expresiones)',async()=>{
+  await open(db('w1'),'w1','a');await item(db('w1'),'a');await status(db('w1'),'a','registrado');
+  await env.withSecurityRulesDisabled(c=>updateDoc(doc(c.firestore(),'pedidos/a'),{estadoCocina:'entregado'}));
+  await assertFails(status(db('w1'),'a','cancelado','w1'));
+  await assertSucceeds(status(db('admin'),'a','cancelado','admin'));
+  assert.equal(await mesa(),null);
 });

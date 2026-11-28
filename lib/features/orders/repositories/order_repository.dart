@@ -5,7 +5,18 @@ abstract interface class OrderRepository {
   Stream<List<RestaurantOrder>> watchOrders({String? waiterId});
   Stream<RestaurantOrder?> watchOrder(String id);
   Stream<List<OrderItem>> watchItems(String orderId);
+
+  /// Abre el pedido de una mesa; si el mesero ya tiene uno vacío en ella, lo
+  /// reutiliza (nunca el de otro mesero). No ocupa la mesa hasta el primer plato.
   Future<String> openOrder(String tableId, String waiterId);
+
+  /// Abre un pedido sin mesa o para llevar (no usa ni altera ninguna mesa); reutiliza
+  /// el pedido vacío del mismo usuario y tipo.
+  Future<String> openTakeaway(OrderKind kind, String userId);
+
+  /// Un segundo mesero se suma al pedido de una mesa: puede agregar platos, pero el
+  /// responsable no cambia. Queda registrado en la auditoría.
+  Future<void> collaborate(String orderId, String actorUid);
   Future<void> addItem(
     String orderId,
     String dishId,

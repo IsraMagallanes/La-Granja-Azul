@@ -30,6 +30,24 @@ enum KitchenStatus {
   };
 }
 
+/// Dónde se atiende el pedido. Los pedidos antiguos (sin `tipo`) son de mesa.
+enum OrderKind {
+  mesa('Mesa'),
+  sinMesa('Pedido sin mesa'),
+  paraLlevar('Para llevar');
+
+  const OrderKind(this.label);
+  final String label;
+
+  /// Solo los pedidos de mesa ocupan y liberan una mesa.
+  bool get hasTable => this == mesa;
+
+  static OrderKind parse(String? value) => OrderKind.values.firstWhere(
+    (k) => k.name == value,
+    orElse: () => OrderKind.mesa,
+  );
+}
+
 class RestaurantOrder {
   const RestaurantOrder({
     required this.id,
@@ -47,9 +65,19 @@ class RestaurantOrder {
     this.preparingAt,
     this.readyAt,
     this.deliveredAt,
+    this.kind = OrderKind.mesa,
+    this.collaborators = const {},
   });
   final String id;
+
+  /// Número de mesa; vacío en los pedidos sin mesa y para llevar.
   final String tableId;
+
+  /// Tipo de pedido (mesa, sin mesa o para llevar).
+  final OrderKind kind;
+
+  /// Meseros que colaboran (uid → nombre). El responsable no cambia.
+  final Map<String, String> collaborators;
   final String waiterId;
   final String waiterName;
   final OrderStatus status;
@@ -68,9 +96,17 @@ class RestaurantOrder {
   final DateTime? readyAt;
   final DateTime? deliveredAt;
   bool get editable => status == OrderStatus.abierto;
+
+  /// «Mesa 4», «Pedido sin mesa» o «Para llevar», para listados y detalles.
+  String get placeLabel => kind.hasTable ? 'Mesa $tableId' : kind.label;
   factory RestaurantOrder.fromMap(String id, Map<String, dynamic> d) =>
       RestaurantOrder(
         id: id,
+        kind: OrderKind.parse(d['tipo'] as String?),
+        collaborators: {
+          for (final e in ((d['colaboradores'] as Map?) ?? const {}).entries)
+            '${e.key}': '${e.value}',
+        },
         tableId: d['mesaId'] as String,
         waiterId: d['meseroId'] as String,
         waiterName: d['meseroNombre'] as String,

@@ -7,14 +7,18 @@ import '../../auth/controllers/auth_providers.dart';
 import '../../auth/models/session_state.dart';
 import '../../../core/time/lima_time.dart';
 import '../../orders/controllers/order_providers.dart';
+import '../../orders/models/restaurant_order.dart';
 import '../../orders/services/order_policy.dart';
 import '../../orders/widgets/order_detail.dart';
 import '../../orders/widgets/operation_button.dart';
 import '../../orders/widgets/order_async_view.dart';
 import '../../reservations/controllers/reservation_providers.dart';
 import '../../reservations/models/reservation.dart';
+import '../../roles/models/user_role.dart';
+import '../../users/models/app_user.dart';
 import '../controllers/table_providers.dart';
 import '../models/restaurant_table.dart';
+import '../widgets/join_tables_dialog.dart';
 import '../widgets/table_editor.dart';
 
 class TablesScreen extends ConsumerWidget {
@@ -31,6 +35,21 @@ class TablesScreen extends ConsumerWidget {
     final reservations =
         ref.watch(reservationsProvider).whenOrNull(data: (v) => v) ??
         const <Reservation>[];
+    // Pedidos del propio usuario: sirven para reconocer el pedido vacío que ya
+    // abrió en una mesa libre (se reutiliza en vez de crear otro).
+    final mine =
+        ref.watch(ordersProvider).whenOrNull(data: (v) => v) ??
+        const <RestaurantOrder>[];
+    RestaurantOrder? emptyOrderFor(String tableId) => mine
+        .where(
+          (o) =>
+              o.kind.hasTable &&
+              o.tableId == tableId &&
+              o.status == OrderStatus.abierto &&
+              o.itemCount == 0 &&
+              o.waiterId == session.user.uid,
+        )
+        .firstOrNull;
     final now = DateTime.now();
     Reservation? nextFor(String tableId) {
       final today = LimaTime.dateKey(now);
@@ -48,105 +67,166 @@ class TablesScreen extends ConsumerWidget {
     return OrderAsyncView(
       value: ref.watch(tablesProvider),
       onRetry: () => ref.invalidate(tablesProvider),
-      builder: (tables) => PageBody(
-        child: ListView(
-          children: [
-            Row(
-              children: [
-                const Expanded(
-                  child: SectionHeader(
-                    title: 'Mesas',
-                    subtitle: 'Verde: libre · rojo: ocupada · gris: inactiva',
-                  ),
-                ),
-                if (admin)
-                  FilledButton.icon(
-                    icon: const Icon(Icons.add),
-                    label: const Text('Nueva mesa'),
-                    onPressed: () => showDialog<void>(
-                      context: context,
-                      barrierDismissible: false,
-                      builder: (_) => const TableEditor(),
+      builder: (tables) {
+        final byId = {for (final t in tables) t.id: t};
+        return PageBody(
+          child: ListView(
+            children: [
+              Row(
+                children: [
+                  const Expanded(
+                    child: SectionHeader(
+                      title: 'Mesas',
+                      subtitle:
+                          'Verde: libre · rojo: ocupada · gris: inactiva · '
+                          'azul: unidas en grupo',
                     ),
                   ),
-              ],
-            ),
-            if (tables.isEmpty)
-              const StateMessage(
-                icon: Icons.table_restaurant,
-                title: 'Aún no hay mesas registradas.',
-              ),
-            LayoutBuilder(
-              builder: (context, c) {
-                final cols = (c.maxWidth / 200).floor().clamp(1, 6);
-                final w = (c.maxWidth - 12 * (cols - 1)) / cols;
-                return Wrap(
-                  spacing: 12,
-                  runSpacing: 12,
-                  children: [
-                    for (final table in tables)
-                      SizedBox(
-                        width: w,
-                        child: _TableTile(
-                          table: table,
-                          admin: admin,
-                          canOpen: canOpen,
-                          uid: session.user.uid,
-                          reservation: nextFor(table.id),
+                  if (canOpen)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: OutlinedButton.icon(
+                        icon: const Icon(Icons.link),
+                        label: const Text('Unir mesas'),
+                        onPressed: () => showDialog<void>(
+                          context: context,
+                          barrierDismissible: false,
+                          builder: (_) => JoinTablesDialog(tables: tables),
                         ),
                       ),
-                  ],
-                );
-              },
-            ),
-          ],
-        ),
-      ),
+                    ),
+                  if (admin)
+                    FilledButton.icon(
+                      icon: const Icon(Icons.add),
+                      label: const Text('Nueva mesa'),
+                      onPressed: () => showDialog<void>(
+                        context: context,
+                        barrierDismissible: false,
+                        builder: (_) => const TableEditor(),
+                      ),
+                    ),
+                ],
+              ),
+              if (tables.isEmpty)
+                const StateMessage(
+                  icon: Icons.table_restaurant,
+                  title: 'Aún no hay mesas registradas.',
+                ),
+              LayoutBuilder(
+                builder: (context, c) {
+                  final cols = (c.maxWidth / 200).floor().clamp(1, 6);
+                  final w = (c.maxWidth - 12 * (cols - 1)) / cols;
+                  return Wrap(
+                    spacing: 12,
+                    runSpacing: 12,
+                    children: [
+                      for (final table in tables)
+                        SizedBox(
+                          width: w,
+                          child: _TableTile(
+                            table: table,
+                            // Las mesas unidas se atienden desde la principal.
+                            leader: table.isJoined
+                                ? byId[table.joinedTo] ?? table
+                                : table,
+                            admin: admin,
+                            user: session.user,
+                            reservation: nextFor(table.id),
+                            emptyOrder: emptyOrderFor(
+                              table.isJoined ? table.joinedTo! : table.id,
+                            ),
+                          ),
+                        ),
+                    ],
+                  );
+                },
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
+}
+
+/// Mesero y estado del pedido que ocupa una mesa, para el mosaico.
+String tableOrderSummary(RestaurantOrder? order) {
+  if (order == null) return 'Pedido de otro mesero';
+  final state = order.kitchen != null
+      ? 'En cocina: ${order.kitchen!.label}'
+      : order.status.label;
+  return 'Mesero: ${order.waiterName}\nPedido: $state';
 }
 
 class _TableTile extends ConsumerWidget {
   const _TableTile({
     required this.table,
+    required this.leader,
     required this.admin,
-    required this.canOpen,
-    required this.uid,
+    required this.user,
     this.reservation,
+    this.emptyOrder,
   });
 
   final Reservation? reservation;
+
+  /// Pedido vacío abierto por este mismo usuario en la mesa (o su principal).
+  final RestaurantOrder? emptyOrder;
   final RestaurantTable table;
+
+  /// Mesa que lleva el pedido: ella misma o, si está unida, la principal.
+  final RestaurantTable leader;
   final bool admin;
-  final bool canOpen;
-  final String uid;
+  final AppUser user;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final canOpen = OrderPolicy.canOpen(user);
+    final occupied = leader.occupied;
+    final orderId = leader.activeOrderId;
+    // Un pedido que el usuario no puede leer (de otro mesero, ya registrado)
+    // llega como error: se muestra sin detalle.
+    final order = orderId == null
+        ? null
+        : ref.watch(orderProvider(orderId)).whenOrNull(data: (v) => v);
+    final dark = AppColors.palette.brightness == Brightness.dark;
     final (bg, border, fg) = !table.active
         ? (AppColors.neutralBg, AppColors.line, AppColors.neutralFg)
-        : table.occupied
-        ? (AppColors.dangerBg, const Color(0xFFF0A8A8), AppColors.dangerFg)
+        : occupied
+        ? (
+            AppColors.dangerBg,
+            dark ? AppColors.dangerFg : const Color(0xFFF0A8A8),
+            AppColors.dangerFg,
+          )
         : (
-            const Color(0xFFE3F6E1),
-            const Color(0xFF9ED89A),
+            dark ? AppColors.successBg : const Color(0xFFE3F6E1),
+            dark ? AppColors.successFg : const Color(0xFF9ED89A),
             AppColors.successFg,
           );
     final status = !table.active
         ? 'Inactiva'
-        : table.occupied
+        : occupied
         ? 'Ocupada'
         : 'Libre';
+    final groupLabel = table.isLeader
+        ? 'Grupo: ${[table.id, ...table.group].join(' + ')}'
+        : table.isJoined
+        ? 'Unida a la mesa ${table.joinedTo}'
+        : null;
+    final isMesero = user.role == UserRole.mesero;
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: bg,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: border),
+        border: Border.all(
+          color: table.inGroup ? AppColors.infoFg : border,
+          width: table.inGroup ? 2 : 1,
+        ),
       ),
       child: Column(
         children: [
-          Icon(Icons.table_restaurant, color: fg),
+          Icon(table.inGroup ? Icons.link : Icons.table_restaurant, color: fg),
           const SizedBox(height: 4),
           Text(
             'Mesa ${table.id}',
@@ -158,17 +238,79 @@ class _TableTile extends ConsumerWidget {
           ),
           Text(
             '${table.capacity} personas',
-            style: const TextStyle(color: AppColors.inkMuted, fontSize: 12),
+            style: TextStyle(color: AppColors.inkMuted, fontSize: 12),
           ),
           Text(
             status,
             style: TextStyle(color: fg, fontWeight: FontWeight.w700),
           ),
+          if (groupLabel != null)
+            Text(
+              key: ValueKey('group-${table.id}'),
+              groupLabel,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: AppColors.infoFg,
+                fontWeight: FontWeight.w700,
+                fontSize: 12,
+              ),
+            ),
+          if (table.active && occupied)
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Text(
+                key: ValueKey('order-info-${table.id}'),
+                tableOrderSummary(order),
+                textAlign: TextAlign.center,
+                style: TextStyle(color: AppColors.ink, fontSize: 12),
+              ),
+            ),
+          if (table.active && order != null)
+            TextButton(
+              key: ValueKey('view-order-${table.id}'),
+              onPressed: () => showOrderDetail(context, order.id),
+              child: const Text('Ver pedido'),
+            ),
+          // Colaborar: otro mesero se suma al pedido sin quitarle el
+          // responsable. Si el pedido ya se registró, se explica.
+          if (table.active &&
+              occupied &&
+              isMesero &&
+              order?.waiterId != user.uid)
+            OperationButton(
+              key: ValueKey('collaborate-${table.id}'),
+              label: 'Colaborar',
+              onPressed: () async {
+                // Sin leer el pedido (no es suyo): la colaboración es una
+                // escritura que las reglas validan. Quien ya lo lee, solo lo abre.
+                if (order != null && order.status != OrderStatus.abierto) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text(
+                        'Ese pedido ya fue registrado: no admite más '
+                        'productos.',
+                      ),
+                    ),
+                  );
+                  return;
+                }
+                final id = orderId!;
+                if (order == null || OrderPolicy.canCollaborate(user, order)) {
+                  await ref
+                      .read(orderServiceProvider)
+                      .collaborate(id, user.uid);
+                  // La escucha que falló por permisos no se recupera sola.
+                  ref.invalidate(orderProvider(id));
+                  ref.invalidate(orderItemsProvider(id));
+                }
+                if (context.mounted) await showOrderDetail(context, id);
+              },
+            ),
           if (reservation != null && table.active)
             Text(
               'Reservada ${LimaTime.formatTime(reservation!.at)} · ${reservation!.customer}',
               textAlign: TextAlign.center,
-              style: const TextStyle(color: AppColors.infoFg, fontSize: 12),
+              style: TextStyle(color: AppColors.infoFg, fontSize: 12),
             ),
           if (admin)
             TextButton(
@@ -179,15 +321,30 @@ class _TableTile extends ConsumerWidget {
               ),
               child: const Text('Editar mesa'),
             ),
-          if (canOpen && table.active && !table.occupied)
+          // Un pedido vacío ya abierto se muestra en vez de abrir otro.
+          if (canOpen && table.active && !occupied && emptyOrder != null)
+            TextButton(
+              key: ValueKey('view-empty-${table.id}'),
+              onPressed: () => showOrderDetail(context, emptyOrder!.id),
+              child: const Text('Ver pedido'),
+            ),
+          if (canOpen && table.active && !occupied && emptyOrder == null)
             OperationButton(
-              label: 'Abrir pedido',
+              label: table.isJoined ? 'Abrir pedido del grupo' : 'Abrir pedido',
               onPressed: () async {
                 final id = await ref
                     .read(orderServiceProvider)
-                    .open(table.id, uid);
+                    .open(leader.id, user.uid);
                 if (context.mounted) await showOrderDetail(context, id);
               },
+            ),
+          // Separar solo con el grupo libre; el pedido y su historial no se tocan.
+          if (canOpen && table.inGroup && !leader.occupied)
+            OperationButton(
+              key: ValueKey('separate-${table.id}'),
+              label: 'Separar mesas',
+              onPressed: () =>
+                  ref.read(tableServiceProvider).separate(leader.id, user.uid),
             ),
         ],
       ),

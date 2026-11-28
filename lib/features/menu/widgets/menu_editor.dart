@@ -10,6 +10,9 @@ import '../models/menu_category.dart';
 import '../services/dish_photo_compressor.dart';
 import '../services/menu_service.dart';
 import 'dish_image.dart';
+import '../../../core/widgets/app_dialog.dart';
+import '../../../core/widgets/form_kit.dart';
+import '../../../core/widgets/app_dropdown.dart';
 
 /// Un solo formulario por diálogo; mantiene el borrador y el estado de guardado.
 class MenuEditor extends ConsumerStatefulWidget {
@@ -147,14 +150,15 @@ class _MenuEditorState extends ConsumerState<MenuEditor> {
         .toList();
     return PopScope(
       canPop: !_saving,
-      child: AlertDialog(
+      child: AppDialog(
+        icon: Icons.restaurant_menu,
         title: Text(widget.isDish ? 'Editar plato' : 'Editar categoría'),
         content: SizedBox(
           width: 480,
           child: SingleChildScrollView(
             child: Form(
               key: _form,
-              child: Column(
+              child: FieldColumn(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   TextFormField(
@@ -172,7 +176,7 @@ class _MenuEditorState extends ConsumerState<MenuEditor> {
                       validator: (v) =>
                           MenuValidation.requiredText(v, max: 2000),
                     ),
-                    DropdownButtonFormField<String>(
+                    AppDropdown<String>(
                       initialValue: categories.any((c) => c.id == _categoryId)
                           ? _categoryId
                           : null,

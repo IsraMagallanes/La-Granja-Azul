@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:granja_azul/features/settings/controllers/settings_providers.dart';
 import 'package:granja_azul/app.dart';
 import 'package:granja_azul/core/error/app_failure.dart';
 import 'package:granja_azul/core/error/error_mapper.dart';
@@ -221,6 +222,8 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            // El dispositivo de pruebas es en_US: se fija el español de la app.
+            deviceLocaleProvider.overrideWithValue(const Locale('es', 'PE')),
             authRepositoryProvider.overrideWithValue(auth),
             userRepositoryProvider.overrideWithValue(users),
           ],
@@ -288,6 +291,8 @@ void main() {
         await tester.pumpWidget(
           ProviderScope(
             overrides: [
+              // El dispositivo de pruebas es en_US: se fija el español de la app.
+              deviceLocaleProvider.overrideWithValue(const Locale('es', 'PE')),
               authRepositoryProvider.overrideWithValue(
                 FakeAuthRepository(initialUid: 'u1'),
               ),

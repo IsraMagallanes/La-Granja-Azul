@@ -22,7 +22,7 @@ class _PublicMenuScreenState extends State<PublicMenuScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    backgroundColor: AppColors.white,
+    backgroundColor: AppColors.surface,
     body: Column(
       children: [
         const _Hero(),
@@ -80,7 +80,7 @@ class _PublicMenuScreenState extends State<PublicMenuScreen> {
                           ),
                         ),
                         if (catalog.dishesFor(category.id).isEmpty)
-                          const Text(
+                          Text(
                             'Próximamente encontrarás platos en esta categoría.',
                             style: TextStyle(color: AppColors.inkMuted),
                           ),

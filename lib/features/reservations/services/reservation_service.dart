@@ -1,6 +1,5 @@
 import '../../../core/error/app_failure.dart';
 import '../../../core/time/lima_time.dart';
-import '../../orders/repositories/order_repository.dart';
 import '../../tables/models/restaurant_table.dart';
 import '../models/reservation.dart';
 import '../repositories/reservation_repository.dart';
@@ -33,9 +32,8 @@ abstract final class ReservationValidation {
 }
 
 class ReservationService {
-  const ReservationService(this.repository, this.orders);
+  const ReservationService(this.repository);
   final ReservationRepository repository;
-  final OrderRepository orders;
 
   /// Valida el borrador contra las mesas y las demás reservas abiertas. Las
   /// reglas no pueden comparar horarios entre documentos, así que el cruce de
@@ -159,23 +157,15 @@ class ReservationService {
   }
 
   /// Los clientes llegaron: abre el pedido de la mesa y deja la reserva como
-  /// cumplida enlazada a él. Si la mesa está ocupada el pedido no se abre y la
-  /// reserva sigue confirmada.
+  /// cumplida enlazada a él, **en una sola operación atómica**. Si la mesa
+  /// está ocupada o algo falla, no se abre el pedido y la reserva sigue
+  /// confirmada (nunca queda un pedido huérfano).
   Future<String> seat(Reservation r, {required String waiterUid}) async {
     if (r.status != ReservationStatus.confirmada) {
       throw const AppFailure(
         'Confirma la reservación antes de sentar a los clientes.',
       );
     }
-    final orderId = await orders.openOrder(r.tableId, waiterUid);
-    try {
-      await repository.seat(r.id, orderId);
-    } catch (_) {
-      throw AppFailure(
-        'Se abrió el pedido de la mesa ${r.tableId}, pero no se pudo marcar '
-        'la reservación como cumplida. Revísala en Reservaciones.',
-      );
-    }
-    return orderId;
+    return repository.seatWithOrder(r.id, waiterUid: waiterUid);
   }
 }

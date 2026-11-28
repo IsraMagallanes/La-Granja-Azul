@@ -10,6 +10,9 @@ import '../../tables/models/restaurant_table.dart';
 import '../controllers/reservation_providers.dart';
 import '../models/reservation.dart';
 import '../services/reservation_service.dart';
+import '../../../core/widgets/app_dialog.dart';
+import '../../../core/widgets/form_kit.dart';
+import '../../../core/widgets/app_dropdown.dart';
 
 /// Formulario para reservar o editar. La fecha y la hora se capturan y se
 /// muestran siempre en hora de Lima, sin importar la zona del dispositivo.
@@ -146,7 +149,8 @@ class _ReservationEditorState extends ConsumerState<ReservationEditor> {
     final wall = _date;
     return PopScope(
       canPop: !_busy,
-      child: AlertDialog(
+      child: AppDialog(
+        icon: Icons.event_available_outlined,
         title: Text(
           widget.reservation == null
               ? 'Nueva reservación'
@@ -157,10 +161,10 @@ class _ReservationEditorState extends ConsumerState<ReservationEditor> {
           child: SingleChildScrollView(
             child: Form(
               key: _form,
-              child: Column(
+              child: FieldColumn(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  DropdownButtonFormField<String>(
+                  AppDropdown<String>(
                     initialValue: tables.any((t) => t.id == _tableId)
                         ? _tableId
                         : null,
@@ -290,7 +294,8 @@ class _ReasonDialogState extends State<ReasonDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
+  Widget build(BuildContext context) => AppDialog(
+    icon: Icons.event_busy_outlined,
     title: Text(widget.title),
     content: Form(
       key: _form,

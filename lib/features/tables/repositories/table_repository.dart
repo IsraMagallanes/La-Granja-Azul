@@ -8,4 +8,15 @@ abstract interface class TableRepository {
     bool active, {
     required bool create,
   });
+
+  /// Une [memberIds] a la mesa principal [leaderId] en un solo lote y con su
+  /// registro de auditoría. Solo mesas activas, libres y sin grupo.
+  Future<void> joinTables(
+    String leaderId,
+    List<String> memberIds,
+    String actorUid,
+  );
+
+  /// Separa el grupo de [leaderId]; solo con el grupo libre (sin pedido activo).
+  Future<void> separateTables(String leaderId, String actorUid);
 }

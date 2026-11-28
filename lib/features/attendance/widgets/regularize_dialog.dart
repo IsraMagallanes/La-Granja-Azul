@@ -5,6 +5,9 @@ import '../../../core/validators/validators.dart';
 import '../../staff/models/staff_member.dart';
 import '../models/attendance_models.dart';
 import 'pickers.dart';
+import '../../../core/widgets/app_dialog.dart';
+import '../../../core/widgets/form_kit.dart';
+import '../../../core/widgets/app_dropdown.dart';
 
 class RegularizeInput {
   const RegularizeInput({
@@ -96,18 +99,19 @@ class _RegularizeDialogState extends State<RegularizeDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
+    return AppDialog(
+      icon: Icons.history_toggle_off,
       title: Text(_editing ? 'Regularizar marcación' : 'Registrar marcación'),
       content: SizedBox(
         width: 440,
         child: Form(
           key: _formKey,
           child: SingleChildScrollView(
-            child: Column(
+            child: FieldColumn(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                DropdownButtonFormField<StaffMember>(
+                AppDropdown<StaffMember>(
                   initialValue: _member,
                   isExpanded: true,
                   decoration: const InputDecoration(labelText: 'Trabajador'),

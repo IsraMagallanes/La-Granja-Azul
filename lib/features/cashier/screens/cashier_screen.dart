@@ -1,3 +1,5 @@
+import '../../../core/format/money.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -60,7 +62,7 @@ class _CashierScreenState extends ConsumerState<CashierScreen> {
           return Row(
             children: [
               NavigationRail(
-                backgroundColor: Colors.white,
+                backgroundColor: AppColors.surface,
                 selectedIndex: destinations.indexOf(_section),
                 labelType: NavigationRailLabelType.all,
                 leading: Padding(
@@ -144,7 +146,7 @@ class ChargeView extends ConsumerWidget {
                 Card(
                   color: AppColors.warnBg,
                   child: ListTile(
-                    leading: const Icon(Icons.lock, color: AppColors.warnFg),
+                    leading: Icon(Icons.lock, color: AppColors.warnFg),
                     title: const Text(
                       'La caja está cerrada: ábrela para cobrar.',
                     ),
@@ -171,7 +173,7 @@ class ChargeView extends ConsumerWidget {
                 for (final o in inProgress)
                   ListTile(
                     leading: const Icon(Icons.hourglass_bottom),
-                    title: Text('Mesa ${o.tableId} · ${o.waiterName}'),
+                    title: Text('${o.placeLabel} · ${o.waiterName}'),
                     subtitle: Text('Cocina: ${o.kitchen?.label ?? '—'}'),
                     onTap: () => showOrderDetail(context, o.id),
                   ),
@@ -196,12 +198,17 @@ class _ChargeRow extends ConsumerWidget {
       margin: const EdgeInsets.only(bottom: 10),
       child: ListTile(
         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-        leading: const CircleAvatar(
+        leading: CircleAvatar(
           backgroundColor: AppColors.blueSoft,
-          child: Icon(Icons.table_restaurant, color: AppColors.blue),
+          child: Icon(
+            order.kind.hasTable
+                ? Icons.table_restaurant
+                : Icons.shopping_bag_outlined,
+            color: AppColors.blue,
+          ),
         ),
         title: Text(
-          'Mesa ${order.tableId}',
+          order.placeLabel,
           style: const TextStyle(fontWeight: FontWeight.w800),
         ),
         subtitle: Text(
@@ -211,8 +218,8 @@ class _ChargeRow extends ConsumerWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(
-              items == null ? '…' : soles(orderTotal(items)),
-              style: const TextStyle(
+              items == null ? '…' : context.money(orderTotal(items)),
+              style: TextStyle(
                 fontWeight: FontWeight.w800,
                 color: AppColors.blue,
               ),

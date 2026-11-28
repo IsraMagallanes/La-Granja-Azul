@@ -1,3 +1,5 @@
+import '../../../core/format/money.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -14,8 +16,6 @@ import '../../staff/controllers/staff_providers.dart';
 import '../controllers/utensil_providers.dart';
 import '../models/utensil_models.dart';
 import '../widgets/utensil_dialogs.dart';
-
-String _soles(int cents) => 'S/ ${(cents / 100).toStringAsFixed(2)}';
 
 bool _isAdmin(WidgetRef ref) {
   final session = ref.read(sessionProvider).value;
@@ -48,7 +48,11 @@ class UtensilsScreen extends ConsumerWidget {
             .syncWaiterDirectory([
               for (final s in staff)
                 if (s.role == UserRole.mesero)
-                  WaiterRef(s.uid, s.nombreCompleto, active: s.estado.canAccess),
+                  WaiterRef(
+                    s.uid,
+                    s.nombreCompleto,
+                    active: s.estado.canAccess,
+                  ),
             ])
             .catchError((_) => 0);
       });
@@ -61,7 +65,7 @@ class UtensilsScreen extends ConsumerWidget {
     child: Column(
       children: [
         Material(
-          color: Colors.white,
+          color: AppColors.surface,
           child: TabBar(
             isScrollable: true,
             tabAlignment: TabAlignment.start,
@@ -196,7 +200,7 @@ class _UtensilCard extends StatelessWidget {
             ),
             Text(
               'Disponibles ${u.available} · En uso ${u.inUse} · Total ${u.total} · mínimo ${u.minStock}',
-              style: const TextStyle(color: AppColors.inkMuted),
+              style: TextStyle(color: AppColors.inkMuted),
             ),
             const SizedBox(height: 8),
             Wrap(
@@ -333,11 +337,11 @@ class UtensilMovementsTab extends ConsumerWidget {
   }
 }
 
-String _detail(UtensilMovement m, [int? value]) =>
+String _detail(BuildContext context, UtensilMovement m, [int? value]) =>
     '${m.byName}${m.at == null ? '' : ' · ${LimaTime.formatDateTime(m.at!)}'}'
     '${m.waiterName == null ? '' : '\nMesero: ${m.waiterName}'}'
     '${m.reason.isEmpty ? '' : '\n${m.reason}'}'
-    '${value == null ? '' : '\nValor: ${_soles(value)}'}';
+    '${value == null ? '' : '\nValor: ${context.money(value)}'}';
 
 class _MovementTile extends StatelessWidget {
   const _MovementTile({required this.movement, this.value});
@@ -359,7 +363,7 @@ class _MovementTile extends StatelessWidget {
           color: m.kind.isLoss ? AppColors.dangerFg : null,
         ),
         title: Text('${m.kind.label} · ${m.utensilName}'),
-        subtitle: Text(_detail(m, value)),
+        subtitle: Text(_detail(context, m, value)),
         trailing: Text(
           '${m.quantity}',
           style: const TextStyle(fontWeight: FontWeight.w800),

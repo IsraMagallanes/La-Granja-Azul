@@ -130,10 +130,7 @@ void main() {
 
     test('Admin y Superadmin no escanean', () {
       expect(policy.canScanFrom(UserRole.admin, UserRole.cajero), isFalse);
-      expect(
-        policy.canScanFrom(UserRole.superadmin, UserRole.admin),
-        isFalse,
-      );
+      expect(policy.canScanFrom(UserRole.superadmin, UserRole.admin), isFalse);
     });
   });
 
@@ -332,21 +329,27 @@ void main() {
       service = AttendanceScanService(repo);
     });
 
-    Future<ScanResult> scan(String id, AppUser who) =>
-        service.process(QrPayload.encode(id), scanner: who, clock: () => scanNow);
+    Future<ScanResult> scan(String id, AppUser who) => service.process(
+      QrPayload.encode(id),
+      scanner: who,
+      clock: () => scanNow,
+    );
 
-    test('entrada y luego salida, sin elegir cuál: la decide la jornada', () async {
-      seed(entradaId, UserRole.admin);
-      seed(salidaId, UserRole.cajero, uid: 'g2');
-      final entrada = await scan(entradaId, mesero);
-      expect(entrada.success, isTrue);
-      expect(entrada.type, PunchType.entrada);
-      expect(entrada.at, repo.serverTime);
-      final salida = await scan(salidaId, mesero);
-      expect(salida.success, isTrue);
-      expect(salida.type, PunchType.salida);
-      expect(repo.commits, ['entrada:w1', 'salida:w1']);
-    });
+    test(
+      'entrada y luego salida, sin elegir cuál: la decide la jornada',
+      () async {
+        seed(entradaId, UserRole.admin);
+        seed(salidaId, UserRole.cajero, uid: 'g2');
+        final entrada = await scan(entradaId, mesero);
+        expect(entrada.success, isTrue);
+        expect(entrada.type, PunchType.entrada);
+        expect(entrada.at, repo.serverTime);
+        final salida = await scan(salidaId, mesero);
+        expect(salida.success, isTrue);
+        expect(salida.type, PunchType.salida);
+        expect(repo.commits, ['entrada:w1', 'salida:w1']);
+      },
+    );
 
     test('Cajero: acepta QR de Admin y rechaza QR de otro Cajero', () async {
       seed(entradaId, UserRole.cajero, uid: 'c2');
@@ -419,24 +422,30 @@ void main() {
       }
     });
 
-    test('quien entra a una ruta antigua vuelve a su inicio, sea cual sea su rol', () {
-      for (final role in UserRole.values) {
-        final s = Authenticated(actorOf(role));
-        for (final path in oldRoutes) {
-          expect(
-            redirect.redirect(path, s),
-            nav().homeFor(role).path,
-            reason: '${role.name} $path',
-          );
+    test(
+      'quien entra a una ruta antigua vuelve a su inicio, sea cual sea su rol',
+      () {
+        for (final role in UserRole.values) {
+          final s = Authenticated(actorOf(role));
+          for (final path in oldRoutes) {
+            expect(
+              redirect.redirect(path, s),
+              nav().homeFor(role).path,
+              reason: '${role.name} $path',
+            );
+          }
         }
-      }
-    });
+      },
+    );
 
-    test('sin sesión, las rutas antiguas llevan al acceso, no a una terminal', () {
-      for (final path in oldRoutes) {
-        expect(redirect.redirect(path, const Unauthenticated()), isNot(path));
-      }
-    });
+    test(
+      'sin sesión, las rutas antiguas llevan al acceso, no a una terminal',
+      () {
+        for (final path in oldRoutes) {
+          expect(redirect.redirect(path, const Unauthenticated()), isNot(path));
+        }
+      },
+    );
 
     test('una cuenta sin perfil de personal queda sin acceso (ya no hay cuentas de terminal)', () {
       expect(SessionResolver.fromProfile(null), isA<AccessDenied>());

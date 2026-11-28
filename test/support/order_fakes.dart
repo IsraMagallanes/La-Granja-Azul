@@ -1,4 +1,5 @@
 import 'package:rxdart/rxdart.dart';
+import 'package:granja_azul/core/error/app_failure.dart';
 import 'package:granja_azul/features/orders/models/order_item.dart';
 import 'package:granja_azul/features/orders/models/restaurant_order.dart';
 import 'package:granja_azul/features/orders/repositories/order_repository.dart';
@@ -10,8 +11,25 @@ class FakeTableRepository implements TableRepository {
   String? savedNumber;
   int? savedCapacity;
   bool? savedActive;
+  final calls = <String>[];
+  Object? failJoin;
   @override
   Stream<List<RestaurantTable>> watchTables() => tables.stream;
+  @override
+  Future<void> joinTables(
+    String leaderId,
+    List<String> memberIds,
+    String actorUid,
+  ) async {
+    if (failJoin != null) throw failJoin!;
+    calls.add('join:$leaderId:${memberIds.join(',')}:$actorUid');
+  }
+
+  @override
+  Future<void> separateTables(String leaderId, String actorUid) async {
+    calls.add('separate:$leaderId:$actorUid');
+  }
+
   @override
   Future<void> saveTable(
     String number,
@@ -30,6 +48,10 @@ class FakeOrderRepository implements OrderRepository {
   final items = BehaviorSubject<List<OrderItem>>.seeded([]);
   String? queriedWaiter;
   String? openedTable;
+  OrderKind? openedTakeaway;
+  String? takeawayUser;
+  String? collaboratedOrder;
+  String? collaboratedBy;
   String? cancelReason;
   String? cancelActor;
   OrderStatus? changedTo;
@@ -45,15 +67,33 @@ class FakeOrderRepository implements OrderRepository {
     return orders.stream;
   }
 
+  /// Simula las reglas: un pedido ajeno no se puede leer (la escucha falla) hasta
+  /// que quien lo pide colabora en él.
+  Set<String> unreadable = {};
   @override
-  Stream<RestaurantOrder?> watchOrder(String id) =>
-      orders.map((list) => list.where((o) => o.id == id).firstOrNull);
+  Stream<RestaurantOrder?> watchOrder(String id) => unreadable.contains(id)
+      ? Stream.error(const AppFailure('permission-denied'))
+      : orders.map((list) => list.where((o) => o.id == id).firstOrNull);
   @override
   Stream<List<OrderItem>> watchItems(String id) => items.stream;
   @override
   Future<String> openOrder(String tableId, String waiterId) async {
     openedTable = tableId;
     return 'order';
+  }
+
+  @override
+  Future<String> openTakeaway(OrderKind kind, String userId) async {
+    openedTakeaway = kind;
+    takeawayUser = userId;
+    return 'takeaway';
+  }
+
+  @override
+  Future<void> collaborate(String orderId, String actorUid) async {
+    unreadable.remove(orderId);
+    collaboratedOrder = orderId;
+    collaboratedBy = actorUid;
   }
 
   @override

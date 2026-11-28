@@ -10,6 +10,8 @@ import '../controllers/staff_providers.dart';
 import '../models/rehire_restriction.dart';
 import '../models/staff_member.dart';
 import '../services/restriction_service.dart';
+import '../../../core/widgets/app_dialog.dart';
+import '../../../core/widgets/form_kit.dart';
 
 final restrictionServiceProvider = Provider<RestrictionService>(
   (ref) => RestrictionService(
@@ -108,7 +110,8 @@ class RestrictionsScreen extends ConsumerWidget {
     final controller = TextEditingController();
     final lift = await showDialog<bool>(
       context: context,
-      builder: (_) => AlertDialog(
+      builder: (_) => AppDialog(
+        icon: Icons.block_outlined,
         title: Text('Restricción · ${r.documento}'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
@@ -180,12 +183,14 @@ class _EstablishDialogState extends State<_EstablishDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
+    return AppDialog(
+      icon: Icons.block_outlined,
+      tone: AppDialogTone.danger,
       title: const Text('Restricción de recontratación'),
       content: Form(
         key: _formKey,
         child: SingleChildScrollView(
-          child: Column(
+          child: FieldColumn(
             mainAxisSize: MainAxisSize.min,
             children: [
               TextFormField(

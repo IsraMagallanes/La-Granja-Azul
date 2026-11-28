@@ -58,6 +58,9 @@ class Supply {
     required this.stock,
     required this.minStock,
     required this.active,
+    this.barcode,
+    this.nameSource,
+    this.imageSource,
   });
   final String id;
   final String name;
@@ -65,6 +68,14 @@ class Supply {
   final int stock;
   final int minStock;
   final bool active;
+
+  /// Código de barras canónico (GTIN-13 o EAN-8), si se registró con uno.
+  final String? barcode;
+
+  /// De dónde salió el nombre / la imagen: `openfoodfacts`, `upcitemdb` o
+  /// `manual`. Solo informativo.
+  final String? nameSource;
+  final String? imageSource;
 
   bool get isLow => active && minStock > 0 && stock <= minStock;
   bool get isOut => stock <= 0;
@@ -77,7 +88,25 @@ class Supply {
     stock: d['stock'] as int,
     minStock: d['stockMinimo'] as int,
     active: d['activo'] as bool,
+    barcode: d['codigoBarras'] as String?,
+    nameSource: d['origenNombre'] as String?,
+    imageSource: d['origenImagen'] as String?,
   );
+}
+
+/// Datos opcionales de un insumo registrado con código de barras.
+class SupplyBarcodeData {
+  const SupplyBarcodeData({
+    required this.code,
+    this.nameSource = 'manual',
+    this.imageSource,
+  });
+
+  final String code;
+  final String nameSource;
+
+  /// `null` si el insumo no tiene imagen.
+  final String? imageSource;
 }
 
 enum MovementKind {

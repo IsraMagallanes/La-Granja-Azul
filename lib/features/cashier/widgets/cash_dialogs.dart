@@ -1,3 +1,5 @@
+import '../../../core/format/money.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -8,6 +10,8 @@ import '../../orders/models/order_item.dart';
 import '../controllers/cash_providers.dart';
 import '../models/cash_models.dart';
 import '../services/cash_service.dart';
+import '../../../core/widgets/app_dialog.dart';
+import '../../../core/widgets/form_kit.dart';
 
 /// Ingreso o egreso de efectivo de la caja abierta (con su concepto).
 class MovementDialog extends ConsumerStatefulWidget {
@@ -61,11 +65,12 @@ class _MovementDialogState extends ConsumerState<MovementDialog> {
   @override
   Widget build(BuildContext context) => PopScope(
     canPop: !_busy,
-    child: AlertDialog(
+    child: AppDialog(
+      icon: Icons.payments_outlined,
       title: Text('Registrar ${widget.type.label.toLowerCase()}'),
       content: Form(
         key: _form,
-        child: Column(
+        child: FieldColumn(
           mainAxisSize: MainAxisSize.min,
           children: [
             TextFormField(
@@ -183,19 +188,20 @@ class _CloseBoxDialogState extends ConsumerState<CloseBoxDialog> {
           ),
         ),
         Text(
-          soles(cents),
+          context.money(cents),
           style: TextStyle(fontWeight: bold ? FontWeight.w800 : null),
         ),
       ],
     );
     return PopScope(
       canPop: !_busy,
-      child: AlertDialog(
+      child: AppDialog(
+        icon: Icons.lock_outline,
         title: const Text('Cerrar caja'),
         content: SizedBox(
           width: 440,
           child: SingleChildScrollView(
-            child: Column(
+            child: FieldColumn(
               mainAxisSize: MainAxisSize.min,
               children: [
                 line('Fondo inicial', summary.initial),
@@ -206,7 +212,7 @@ class _CloseBoxDialogState extends ConsumerState<CloseBoxDialog> {
                 line('Efectivo esperado', summary.expectedCash, bold: true),
                 const SizedBox(height: 4),
                 Text(
-                  'Otras ventas (tarjeta, Yape, Plin): ${soles(summary.otherSales)} · '
+                  'Otras ventas (tarjeta, Yape, Plin): ${context.money(summary.otherSales)} · '
                   '${summary.salesCount} ventas',
                   style: const TextStyle(fontSize: 12),
                 ),
@@ -227,8 +233,8 @@ class _CloseBoxDialogState extends ConsumerState<CloseBoxDialog> {
                       : difference == 0
                       ? 'Cuadra exactamente.'
                       : difference > 0
-                      ? 'Sobran ${soles(difference)}'
-                      : 'Faltan ${soles(-difference)}',
+                      ? 'Sobran ${context.money(difference)}'
+                      : 'Faltan ${context.money(-difference)}',
                   style: TextStyle(
                     fontWeight: FontWeight.w800,
                     color: difference == null || difference == 0

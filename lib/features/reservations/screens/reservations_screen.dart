@@ -167,14 +167,14 @@ class _ReservationCard extends ConsumerWidget {
             const SizedBox(height: 4),
             Text(
               '${r.customer} · ${r.partySize} personas · ${r.phone}',
-              style: const TextStyle(color: AppColors.inkMuted),
+              style: TextStyle(color: AppColors.inkMuted),
             ),
             if (r.notes.isNotEmpty) Text('Notas: ${r.notes}'),
             if (r.cancelReason != null)
               Text('Motivo de cancelación: ${r.cancelReason}'),
             Text(
               'Registrada por ${r.createdByName}',
-              style: const TextStyle(color: AppColors.inkMuted, fontSize: 12),
+              style: TextStyle(color: AppColors.inkMuted, fontSize: 12),
             ),
             if (r.orderId != null)
               TextButton(

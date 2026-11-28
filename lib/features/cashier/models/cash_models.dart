@@ -54,6 +54,9 @@ class Payment {
   final String byName;
   final DateTime? at;
 
+  /// Los pedidos sin mesa y para llevar se cobran con `mesaId` vacío.
+  String get placeLabel => tableId.isEmpty ? 'Sin mesa' : 'Mesa $tableId';
+
   factory Payment.fromMap(String id, Map<String, dynamic> d) => Payment(
     orderId: id,
     tableId: d['mesaId'] as String,

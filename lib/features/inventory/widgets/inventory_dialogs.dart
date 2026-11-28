@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/theme/app_colors.dart';
+
 import '../../../core/error/app_failure.dart';
 import '../../../core/error/error_mapper.dart';
 import '../../auth/controllers/auth_providers.dart';
@@ -10,6 +12,10 @@ import '../../roles/models/user_role.dart';
 import '../controllers/inventory_providers.dart';
 import '../models/inventory_models.dart';
 import '../services/inventory_service.dart';
+export 'supply_dialog.dart' show SupplyDialog;
+import '../../../core/widgets/app_dialog.dart';
+import '../../../core/widgets/form_kit.dart';
+import '../../../core/widgets/app_dropdown.dart';
 
 bool actorIsAdminOf(WidgetRef ref) {
   final session = ref.read(sessionProvider).value;
@@ -36,8 +42,10 @@ class ActionDialog extends StatefulWidget {
     required this.onSubmit,
     this.submitLabel = 'Guardar',
     this.validate,
+    this.subtitle,
   });
   final String title;
+  final String? subtitle;
   final Widget content;
   final String submitLabel;
   final Future<void> Function() onSubmit;
@@ -69,12 +77,14 @@ class _ActionDialogState extends State<ActionDialog> {
   @override
   Widget build(BuildContext context) => PopScope(
     canPop: !_busy,
-    child: AlertDialog(
+    child: AppDialog(
+      icon: Icons.inventory_2_outlined,
       title: Text(widget.title),
+      subtitle: widget.subtitle,
       content: SizedBox(
-        width: 460,
+        width: 480,
         child: SingleChildScrollView(
-          child: Column(
+          child: FieldColumn(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -113,94 +123,6 @@ Future<bool?> showActionDialog(BuildContext context, Widget dialog) =>
       barrierDismissible: false,
       builder: (_) => dialog,
     );
-
-/// Alta o edición de un insumo. En edición no cambia la unidad ni el stock.
-class SupplyDialog extends ConsumerStatefulWidget {
-  const SupplyDialog({super.key, this.supply});
-  final Supply? supply;
-  @override
-  ConsumerState<SupplyDialog> createState() => _SupplyDialogState();
-}
-
-class _SupplyDialogState extends ConsumerState<SupplyDialog> {
-  final _form = GlobalKey<FormState>();
-  late final _name = TextEditingController(text: widget.supply?.name);
-  late final _min = TextEditingController(
-    text: widget.supply == null ? '' : Qty.format(widget.supply!.minStock),
-  );
-  late SupplyUnit _unit = widget.supply?.unit ?? SupplyUnit.kg;
-  late bool _active = widget.supply?.active ?? true;
-
-  @override
-  void dispose() {
-    _name.dispose();
-    _min.dispose();
-    super.dispose();
-  }
-
-  Future<void> _save() async {
-    final service = ref.read(inventoryServiceProvider);
-    final min = Qty.parse(_min.text)!;
-    final supply = widget.supply;
-    if (supply == null) {
-      await service.createSupply(_name.text, _unit, min);
-    } else {
-      await service.editSupply(
-        supply,
-        name: _name.text,
-        minStock: min,
-        active: _active,
-      );
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) => ActionDialog(
-    title: widget.supply == null ? 'Nuevo insumo' : 'Editar insumo',
-    validate: () => _form.currentState!.validate(),
-    onSubmit: _save,
-    content: Form(
-      key: _form,
-      child: Column(
-        children: [
-          TextFormField(
-            controller: _name,
-            autofocus: true,
-            maxLength: 60,
-            decoration: const InputDecoration(labelText: 'Nombre'),
-            validator: (v) => InventoryValidation.name(v),
-          ),
-          DropdownButtonFormField<SupplyUnit>(
-            initialValue: _unit,
-            decoration: const InputDecoration(labelText: 'Unidad'),
-            items: [
-              for (final u in SupplyUnit.values)
-                DropdownMenuItem(value: u, child: Text(u.label)),
-            ],
-            onChanged: widget.supply == null
-                ? (u) => setState(() => _unit = u!)
-                : null,
-          ),
-          TextFormField(
-            controller: _min,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            decoration: InputDecoration(
-              labelText: 'Stock mínimo (${_unit.label})',
-            ),
-            validator: (v) => Qty.validate(v, allowZero: true),
-          ),
-          if (widget.supply != null)
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('Activo'),
-              value: _active,
-              onChanged: (v) => setState(() => _active = v),
-            ),
-        ],
-      ),
-    ),
-  );
-}
 
 /// Costo de un insumo. Solo Admin y Superadmin (el costo vive aparte, en
 /// `costosInsumos`; Cocina no lo lee). 0 = costo no registrado.
@@ -290,7 +212,7 @@ class _StockMoveDialogState extends ConsumerState<StockMoveDialog> {
           ),
       content: Form(
         key: _form,
-        child: Column(
+        child: FieldColumn(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text('Stock actual: ${widget.supply.stockLabel}'),
@@ -367,7 +289,7 @@ class _SupplierDialogState extends ConsumerState<SupplierDialog> {
         ),
     content: Form(
       key: _form,
-      child: Column(
+      child: FieldColumn(
         children: [
           TextFormField(
             controller: _name,
@@ -425,22 +347,20 @@ class LineDraft {
 }
 
 /// Nueva compra a un proveedor (queda pendiente hasta recibirla).
+///
+/// Observa por sí mismo los proveedores y los insumos: son proveedores
+/// `autoDispose` y una copia tomada al abrir el diálogo llegaba vacía.
 class PurchaseDialog extends ConsumerStatefulWidget {
-  const PurchaseDialog({
-    super.key,
-    required this.supplies,
-    required this.suppliers,
-  });
-  final List<Supply> supplies;
-  final List<Supplier> suppliers;
+  const PurchaseDialog({super.key});
   @override
   ConsumerState<PurchaseDialog> createState() => _PurchaseDialogState();
 }
 
 class _PurchaseDialogState extends ConsumerState<PurchaseDialog> {
   final _form = GlobalKey<FormState>();
-  Supplier? _supplier;
+  String? _supplierId;
   final _lines = <LineDraft>[];
+  String? _notice;
 
   @override
   void dispose() {
@@ -450,15 +370,23 @@ class _PurchaseDialogState extends ConsumerState<PurchaseDialog> {
     super.dispose();
   }
 
-  void _add() {
+  void _add(List<Supply> supplies) {
     final used = _lines.map((l) => l.supply.id).toSet();
-    final free = widget.supplies.where((s) => s.active && !used.contains(s.id));
-    if (free.isEmpty) return;
+    final free = supplies.where((s) => s.active && !used.contains(s.id));
+    if (free.isEmpty) {
+      setState(
+        () => _notice = supplies.any((s) => s.active)
+            ? 'Ya agregaste todos los insumos activos.'
+            : 'Aún no hay insumos activos. Créalos primero en Insumos.',
+      );
+      return;
+    }
     final s = free.first;
     final known = ref.read(supplyCostsProvider).value?[s.id] ?? 0;
-    setState(
-      () => _lines.add(LineDraft(s, cost: (known / 100).toStringAsFixed(2))),
-    );
+    setState(() {
+      _notice = null;
+      _lines.add(LineDraft(s, cost: (known / 100).toStringAsFixed(2)));
+    });
   }
 
   @override
@@ -466,7 +394,18 @@ class _PurchaseDialogState extends ConsumerState<PurchaseDialog> {
     ref.watch(
       supplyCostsProvider,
     ); // mantiene vivo el costo vigente (solo Admin)
-    final suppliers = widget.suppliers.where((s) => s.active).toList();
+    final suppliersAsync = ref.watch(suppliersProvider);
+    final suppliesAsync = ref.watch(suppliesProvider);
+    final suppliers = (suppliersAsync.value ?? const <Supplier>[])
+        .where((s) => s.active)
+        .toList();
+    final supplies = suppliesAsync.value ?? const <Supply>[];
+    final loading = suppliersAsync.isLoading || suppliesAsync.isLoading;
+    final failed = suppliersAsync.hasError || suppliesAsync.hasError;
+    Supplier? supplier;
+    for (final s in suppliers) {
+      if (s.id == _supplierId) supplier = s;
+    }
     final total = _lines.fold<int>(0, (sum, l) {
       final q = Qty.parse(l.qty.text);
       final c = Money.parse(l.cost.text);
@@ -474,9 +413,16 @@ class _PurchaseDialogState extends ConsumerState<PurchaseDialog> {
     });
     return ActionDialog(
       title: 'Nueva compra',
-      validate: () => _form.currentState!.validate(),
+      subtitle: 'Elige el proveedor y los insumos que le compras.',
+      validate: () {
+        if (_lines.isEmpty) {
+          setState(() => _notice = 'Agrega al menos un insumo a la compra.');
+          return false;
+        }
+        return _form.currentState!.validate();
+      },
       onSubmit: () =>
-          ref.read(inventoryServiceProvider).createPurchase(_supplier, [
+          ref.read(inventoryServiceProvider).createPurchase(supplier, [
             for (final l in _lines)
               PurchaseLine(
                 supplyId: l.supply.id,
@@ -487,111 +433,191 @@ class _PurchaseDialogState extends ConsumerState<PurchaseDialog> {
           ], actorUid: actorUidOf(ref)),
       content: Form(
         key: _form,
-        child: Column(
+        child: FieldColumn(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            DropdownButtonFormField<Supplier>(
-              initialValue: _supplier,
-              decoration: const InputDecoration(labelText: 'Proveedor'),
-              items: [
-                for (final s in suppliers)
-                  DropdownMenuItem(value: s, child: Text(s.name)),
-              ],
-              onChanged: (s) => setState(() => _supplier = s),
-              validator: (v) => v == null ? 'Elige un proveedor.' : null,
-            ),
-            const SizedBox(height: 8),
-            for (final (i, l) in _lines.indexed)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: DropdownButtonFormField<Supply>(
-                            initialValue: l.supply,
-                            isExpanded: true,
-                            decoration: InputDecoration(
-                              labelText: 'Insumo ${i + 1}',
-                            ),
-                            items: [
-                              for (final s in widget.supplies.where(
-                                (s) =>
-                                    s.active &&
-                                    (s.id == l.supply.id ||
-                                        !_lines.any(
-                                          (o) => o.supply.id == s.id,
-                                        )),
-                              ))
-                                DropdownMenuItem(
-                                  value: s,
-                                  child: Text('${s.name} (${s.unit.label})'),
-                                ),
-                            ],
-                            onChanged: (s) => setState(() => l.supply = s!),
-                          ),
-                        ),
-                        IconButton(
-                          tooltip: 'Quitar',
-                          icon: const Icon(Icons.close),
-                          onPressed: () =>
-                              setState(() => _lines.removeAt(i).dispose()),
-                        ),
-                      ],
-                    ),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: TextFormField(
-                            controller: l.qty,
-                            keyboardType: const TextInputType.numberWithOptions(
-                              decimal: true,
-                            ),
-                            decoration: InputDecoration(
-                              labelText: 'Cantidad (${l.supply.unit.label})',
-                            ),
-                            validator: Qty.validate,
-                            onChanged: (_) => setState(() {}),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: TextFormField(
-                            controller: l.cost,
-                            keyboardType: const TextInputType.numberWithOptions(
-                              decimal: true,
-                            ),
-                            decoration: InputDecoration(
-                              labelText:
-                                  'Costo por ${l.supply.unit.label} (S/)',
-                            ),
-                            validator: (v) =>
-                                Money.validate(v, allowZero: true),
-                            onChanged: (_) => setState(() {}),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
+            if (failed)
+              const InfoBanner(
+                'No se pudieron cargar los proveedores o los insumos. '
+                'Cierra la ventana e inténtalo de nuevo.',
+                icon: Icons.error_outline,
+                danger: true,
+              )
+            else if (loading)
+              const Center(
+                child: Padding(
+                  padding: EdgeInsets.all(12),
+                  child: CircularProgressIndicator(),
                 ),
               ),
-            if (_lines.length < InventoryValidation.maxLines)
-              TextButton.icon(
-                icon: const Icon(Icons.add),
-                onPressed: _add,
-                label: const Text('Agregar insumo'),
+            FormSection(
+              title: 'Proveedor',
+              children: [
+                if (!loading && !failed && suppliers.isEmpty)
+                  const InfoBanner(
+                    'No hay proveedores activos. Regístralos primero en la '
+                    'pestaña Proveedores.',
+                  ),
+                AppDropdown<String>(
+                  key: ValueKey('proveedor-${suppliers.length}'),
+                  initialValue: supplier?.id,
+                  isExpanded: true,
+                  decoration: const InputDecoration(labelText: 'Proveedor'),
+                  items: [
+                    for (final s in suppliers)
+                      DropdownMenuItem(value: s.id, child: Text(s.name)),
+                  ],
+                  onChanged: (id) => setState(() => _supplierId = id),
+                  validator: (v) => v == null ? 'Elige un proveedor.' : null,
+                ),
+              ],
+            ),
+            FormSection(
+              title: 'Insumos',
+              subtitle: 'Cantidad y costo por unidad de cada insumo.',
+              children: [
+                for (final (i, l) in _lines.indexed)
+                  _LineCard(
+                    index: i,
+                    child: FieldColumn(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: AppDropdown<String>(
+                                initialValue: l.supply.id,
+                                isExpanded: true,
+                                decoration: InputDecoration(
+                                  labelText: 'Insumo ${i + 1}',
+                                ),
+                                items: [
+                                  for (final s in supplies.where(
+                                    (s) =>
+                                        s.active &&
+                                        (s.id == l.supply.id ||
+                                            !_lines.any(
+                                              (o) => o.supply.id == s.id,
+                                            )),
+                                  ))
+                                    DropdownMenuItem(
+                                      value: s.id,
+                                      child: Text(
+                                        '${s.name} (${s.unit.label})',
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                ],
+                                onChanged: (id) => setState(
+                                  () => l.supply = supplies.firstWhere(
+                                    (s) => s.id == id,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            IconButton(
+                              tooltip: 'Quitar',
+                              icon: const Icon(Icons.close),
+                              onPressed: () =>
+                                  setState(() => _lines.removeAt(i).dispose()),
+                            ),
+                          ],
+                        ),
+                        FormRow(
+                          breakpoint: 340,
+                          children: [
+                            TextFormField(
+                              controller: l.qty,
+                              keyboardType:
+                                  const TextInputType.numberWithOptions(
+                                    decimal: true,
+                                  ),
+                              decoration: InputDecoration(
+                                labelText: 'Cantidad (${l.supply.unit.label})',
+                              ),
+                              validator: Qty.validate,
+                              onChanged: (_) => setState(() {}),
+                            ),
+                            TextFormField(
+                              controller: l.cost,
+                              keyboardType:
+                                  const TextInputType.numberWithOptions(
+                                    decimal: true,
+                                  ),
+                              decoration: InputDecoration(
+                                labelText:
+                                    'Costo por ${l.supply.unit.label} (S/)',
+                              ),
+                              validator: (v) =>
+                                  Money.validate(v, allowZero: true),
+                              onChanged: (_) => setState(() {}),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                if (_lines.length < InventoryValidation.maxLines)
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: OutlinedButton.icon(
+                      icon: const Icon(Icons.add),
+                      onPressed: loading || failed
+                          ? null
+                          : () => _add(supplies),
+                      label: const Text('Agregar insumo'),
+                    ),
+                  ),
+                if (_notice != null) InfoBanner(_notice!, danger: true),
+              ],
+            ),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+              decoration: BoxDecoration(
+                color: AppColors.blueSoft,
+                borderRadius: BorderRadius.circular(12),
               ),
-            Text(
-              'Total: S/ ${(total / 100).toStringAsFixed(2)}',
-              style: const TextStyle(fontWeight: FontWeight.w800),
+              child: Row(
+                children: [
+                  Text(
+                    'Total de la compra',
+                    style: TextStyle(color: AppColors.blueDark),
+                  ),
+                  const Spacer(),
+                  Text(
+                    'S/ ${(total / 100).toStringAsFixed(2)}',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w800,
+                      fontSize: 18,
+                      color: AppColors.heading,
+                    ),
+                  ),
+                ],
+              ),
             ),
           ],
         ),
       ),
     );
   }
+}
+
+/// Recuadro de una línea de compra (insumo, cantidad y costo).
+class _LineCard extends StatelessWidget {
+  const _LineCard({required this.index, required this.child});
+  final int index;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.fromLTRB(14, 14, 8, 14),
+    decoration: BoxDecoration(
+      color: AppColors.blueMist,
+      border: Border.all(color: AppColors.line),
+      borderRadius: BorderRadius.circular(14),
+    ),
+    child: child,
+  );
 }
 
 class CancelPurchaseDialog extends ConsumerStatefulWidget {
@@ -708,7 +734,7 @@ class _RecipeDialogState extends ConsumerState<RecipeDialog> {
           ], actorUid: actorUidOf(ref)),
       content: Form(
         key: _form,
-        child: Column(
+        child: FieldColumn(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const Text('Cantidad de cada insumo por porción.'),
@@ -717,7 +743,7 @@ class _RecipeDialogState extends ConsumerState<RecipeDialog> {
                 children: [
                   Expanded(
                     flex: 3,
-                    child: DropdownButtonFormField<Supply>(
+                    child: AppDropdown<Supply>(
                       initialValue: l.supply,
                       isExpanded: true,
                       decoration: const InputDecoration(labelText: 'Insumo'),

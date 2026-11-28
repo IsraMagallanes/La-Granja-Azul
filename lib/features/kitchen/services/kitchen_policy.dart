@@ -21,7 +21,8 @@ abstract final class KitchenPolicy {
   static bool canDeliver(AppUser user, RestaurantOrder order) =>
       user.activo &&
       (OrderPolicy.admin(user) ||
-          (user.role == UserRole.mesero && order.waiterId == user.uid));
+          ((user.role == UserRole.mesero || user.role == UserRole.cajero) &&
+              order.waiterId == user.uid));
 
   static bool canAdvance(
     AppUser user,

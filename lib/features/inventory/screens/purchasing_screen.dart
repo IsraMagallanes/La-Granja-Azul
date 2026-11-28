@@ -1,3 +1,5 @@
+import '../../../core/format/money.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -10,8 +12,6 @@ import '../../orders/widgets/order_async_view.dart';
 import '../controllers/inventory_providers.dart';
 import '../models/inventory_models.dart';
 import '../widgets/inventory_dialogs.dart';
-
-String _soles(int cents) => 'S/ ${(cents / 100).toStringAsFixed(2)}';
 
 /// Proveedores y compras. Solo Admin y Superadmin (ruta `/app/compras`).
 class PurchasingScreen extends StatelessWidget {
@@ -28,7 +28,7 @@ class PurchasingScreen extends StatelessWidget {
     child: Column(
       children: [
         Material(
-          color: Colors.white,
+          color: AppColors.surface,
           child: TabBar(
             isScrollable: true,
             tabAlignment: TabAlignment.start,
@@ -127,13 +127,8 @@ class PurchasesTab extends ConsumerWidget {
             alignment: Alignment.centerLeft,
             child: FilledButton.icon(
               icon: const Icon(Icons.add_shopping_cart),
-              onPressed: () => showActionDialog(
-                context,
-                PurchaseDialog(
-                  supplies: ref.read(suppliesProvider).value ?? const [],
-                  suppliers: ref.read(suppliersProvider).value ?? const [],
-                ),
-              ),
+              onPressed: () =>
+                  showActionDialog(context, const PurchaseDialog()),
               label: const Text('Nueva compra'),
             ),
           ),
@@ -173,7 +168,7 @@ class _PurchaseCard extends ConsumerWidget {
               children: [
                 Expanded(
                   child: Text(
-                    '${p.supplierName} · ${_soles(p.total)}',
+                    '${p.supplierName} · ${context.money(p.total)}',
                     style: const TextStyle(fontWeight: FontWeight.w800),
                   ),
                 ),
@@ -182,10 +177,12 @@ class _PurchaseCard extends ConsumerWidget {
             ),
             Text(
               '${p.byName}${p.at == null ? '' : ' · ${LimaTime.formatDateTime(p.at!)}'}',
-              style: const TextStyle(color: AppColors.inkMuted),
+              style: TextStyle(color: AppColors.inkMuted),
             ),
             for (final l in p.lines)
-              Text('• ${Qty.format(l.qty)} ${l.name} × ${_soles(l.unitCost)}'),
+              Text(
+                '• ${Qty.format(l.qty)} ${l.name} × ${context.money(l.unitCost)}',
+              ),
             if (p.cancelReason != null) Text('Motivo: ${p.cancelReason}'),
             if (p.status == PurchaseStatus.pendiente)
               Padding(

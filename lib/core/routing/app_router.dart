@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../features/admin/screens/dashboard_screen.dart';
 import '../../features/attendance/screens/attendance_admin_screen.dart';
+import '../../features/attendance/screens/attendance_map_screen.dart';
 import '../../features/attendance/screens/my_attendance_screen.dart';
 import '../../features/attendance/screens/qr_generator_screen.dart';
 import '../../features/attendance/screens/qr_scan_screen.dart';
@@ -24,6 +25,7 @@ import '../../features/orders/screens/orders_screen.dart';
 import '../../features/reports/screens/reports_screen.dart';
 import '../../features/roles/controllers/role_providers.dart';
 import '../../features/roles/screens/roles_screen.dart';
+import '../../features/settings/screens/settings_screen.dart';
 import '../../features/staff/screens/restrictions_screen.dart';
 import '../../features/tables/screens/tables_screen.dart';
 import '../../features/users/screens/users_screen.dart';
@@ -50,11 +52,13 @@ const _staffScreens = <AppRoute, Widget>{
   AppRoute.reservations: ReservationsScreen(),
   AppRoute.reports: ReportsScreen(),
   AppRoute.attendanceAdmin: AttendanceAdminScreen(),
+  AppRoute.attendanceMap: AttendanceMapScreen(),
   AppRoute.myAttendance: MyAttendanceScreen(),
   AppRoute.generateQr: QrGeneratorScreen(),
   AppRoute.scanQr: QrScanScreen(),
   AppRoute.restrictions: RestrictionsScreen(),
   AppRoute.audit: AuditScreen(),
+  AppRoute.settings: SettingsScreen(),
 };
 
 final routerProvider = Provider<GoRouter>((ref) {

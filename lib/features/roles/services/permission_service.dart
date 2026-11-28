@@ -27,7 +27,8 @@ class PermissionService {
     AppModule.staff: {_r, _c, _u},
     AppModule.menu: {_r, _c, _u},
     AppModule.tables: {_r, _c, _u},
-    AppModule.orders: {_r, _c, _u},
+    // Especial: pedidos sin mesa y para llevar.
+    AppModule.orders: {_r, _c, _u, _s},
     AppModule.reservations: {_r, _c, _u},
     AppModule.kitchen: {_r, _u},
     AppModule.cashier: {_r, _c, _u},
@@ -55,7 +56,7 @@ class PermissionService {
       AppModule.tables: {_r},
       // Ver existencias y registrar movimientos; nunca costos (_s).
       AppModule.utensils: {_r, _c},
-      AppModule.orders: {_r, _c, _u},
+      AppModule.orders: {_r, _c, _u, _s},
       AppModule.reservations: {_r, _c, _u},
       AppModule.selfAttendance: {_r},
       AppModule.qrScan: {_c},
@@ -70,7 +71,9 @@ class PermissionService {
     },
     UserRole.cajero: {
       AppModule.cashier: {_r, _c, _u},
-      AppModule.orders: {_r},
+      // Lee los pedidos y abre los suyos sin mesa o para llevar (acción especial);
+      // nunca crea pedidos de mesa, así que no entra al panel del mesero.
+      AppModule.orders: {_r, _s},
       AppModule.tables: {_r},
       AppModule.reservations: {_r},
       AppModule.selfAttendance: {_r},

@@ -41,4 +41,8 @@ abstract final class FirestorePaths {
   static const asistencias = 'asistencias';
   static const estadoAsistencia = 'estadoAsistencia';
   static const correcciones = 'correcciones';
+
+  // Configuración (ubicación oficial para validar la asistencia).
+  static const configuracion = 'configuracion';
+  static const configAsistencia = 'asistencia';
 }

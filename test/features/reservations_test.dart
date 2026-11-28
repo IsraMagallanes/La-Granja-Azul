@@ -63,9 +63,10 @@ class FakeReservationRepository implements ReservationRepository {
   @override
   Future<void> markNoShow(String id) async => calls.add('noShow:$id');
   @override
-  Future<void> seat(String id, String orderId) async {
+  Future<String> seatWithOrder(String id, {required String waiterUid}) async {
     if (failSeat != null) throw failSeat!;
-    calls.add('seat:$id:$orderId');
+    calls.add('seat:$id:$waiterUid');
+    return 'order';
   }
 }
 
@@ -161,7 +162,7 @@ void main() {
     setUp(() {
       repository = FakeReservationRepository();
       orders = FakeOrderRepository();
-      service = ReservationService(repository, orders);
+      service = ReservationService(repository);
     });
     tearDown(() async {
       await repository.reservations.close();
@@ -344,8 +345,7 @@ void main() {
         waiterUid: 'w1',
       );
       expect(id, 'order');
-      expect(orders.openedTable, '4');
-      expect(repository.calls, ['seat:r1:order']);
+      expect(repository.calls, ['seat:r1:w1']);
     });
 
     test('no se sienta una reserva pendiente ni se abre pedido', () async {
@@ -353,29 +353,21 @@ void main() {
         service.seat(_res(), waiterUid: 'w1'),
         throwsA(isA<AppFailure>()),
       );
-      expect(orders.openedTable, isNull);
+      expect(repository.calls, isEmpty);
     });
 
-    test(
-      'si el pedido se abre pero la reserva no se actualiza, lo explica',
-      () async {
-        repository.failSeat = Exception('red');
-        await expectLater(
-          service.seat(
-            _res(status: ReservationStatus.confirmada),
-            waiterUid: 'w1',
-          ),
-          throwsA(
-            isA<AppFailure>().having(
-              (e) => e.message,
-              'message',
-              contains('Se abrió el pedido'),
-            ),
-          ),
-        );
-        expect(orders.openedTable, '4');
-      },
-    );
+    test('sentar es atómico: si falla, no se abre ningún pedido ni cambia la reserva', () async {
+      repository.failSeat = Exception('red');
+      await expectLater(
+        service.seat(
+          _res(status: ReservationStatus.confirmada),
+          waiterUid: 'w1',
+        ),
+        throwsException,
+      );
+      expect(orders.openedTable, isNull);
+      expect(repository.calls, isEmpty);
+    });
   });
 
   group('pantalla', () {
@@ -507,8 +499,8 @@ void main() {
         await tester.tap(find.text('Sentar y abrir pedido'));
         await tester.pump();
         await tester.pump();
-        expect(orders.openedTable, '4');
-        expect(repository.calls, ['seat:r1:order']);
+        expect(repository.calls, hasLength(1));
+        expect(repository.calls.single, startsWith('seat:r1:'));
       },
     );
 

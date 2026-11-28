@@ -32,10 +32,12 @@ final waiterDirectoryProvider = StreamProvider.autoDispose<List<WaiterRef>>(
   (ref) => ref
       .watch(utensilRepositoryProvider)
       .watchWaiters()
-      .map((l) => [
-        for (final w in l)
-          if (w.active) w,
-      ]),
+      .map(
+        (l) => [
+          for (final w in l)
+            if (w.active) w,
+        ],
+      ),
   retry: (_, _) => null,
 );
 

@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -23,6 +25,8 @@ class FakeInventoryRepository implements InventoryRepository {
   final moves = <(String, MovementKind, int, String)>[];
   final purchases = BehaviorSubject<List<Purchase>>.seeded([]);
   final received = <String>[];
+  final suppliers = BehaviorSubject<List<Supplier>>.seeded([]);
+  Supplier? purchaseSupplier;
   final costs = BehaviorSubject<Map<String, int>>.seeded({});
   final costCalls = <(String, int)>[];
   Supply? created;
@@ -34,7 +38,7 @@ class FakeInventoryRepository implements InventoryRepository {
   @override
   Stream<List<StockMovement>> watchMovements() => Stream.value(const []);
   @override
-  Stream<List<Supplier>> watchSuppliers() => Stream.value(const []);
+  Stream<List<Supplier>> watchSuppliers() => suppliers.stream;
   @override
   Stream<List<Purchase>> watchPurchases() => purchases.stream;
   @override
@@ -48,15 +52,31 @@ class FakeInventoryRepository implements InventoryRepository {
     required String actorUid,
   }) async => costCalls.add((id, unitCost));
   @override
-  Future<void> createSupply(String name, SupplyUnit unit, int minStock) async =>
-      created = Supply(
-        id: 'n',
-        name: name,
-        unit: unit,
-        stock: 0,
-        minStock: minStock,
-        active: true,
-      );
+  Future<void> createSupply(
+    String name,
+    SupplyUnit unit,
+    int minStock, {
+    SupplyBarcodeData? barcode,
+    Uint8List? photo,
+  }) async {
+    createdBarcode = barcode;
+    createdPhoto = photo;
+    created = Supply(
+      id: 'n',
+      name: name,
+      unit: unit,
+      stock: 0,
+      minStock: minStock,
+      active: true,
+    );
+  }
+
+  /// Datos de barras y foto con que se creó el último insumo.
+  SupplyBarcodeData? createdBarcode;
+  Uint8List? createdPhoto;
+  final barcodeOwners = <String, String>{};
+  final photos = <String, Uint8List?>{};
+  final photoSaves = <String, Uint8List?>{};
   @override
   Future<void> editSupply(
     String id, {
@@ -64,6 +84,17 @@ class FakeInventoryRepository implements InventoryRepository {
     required int minStock,
     required bool active,
   }) async {}
+  @override
+  Future<String?> supplyIdForBarcode(String code) async => barcodeOwners[code];
+  @override
+  Future<Uint8List?> fetchSupplyPhoto(String supplyId) async =>
+      photos[supplyId];
+  @override
+  Future<void> saveSupplyPhoto(String supplyId, Uint8List jpeg) async =>
+      photoSaves[supplyId] = jpeg;
+  @override
+  Future<void> removeSupplyPhoto(String supplyId) async =>
+      photoSaves[supplyId] = null;
   @override
   Future<void> moveStock(
     String supplyId,
@@ -86,7 +117,11 @@ class FakeInventoryRepository implements InventoryRepository {
     Supplier supplier,
     List<PurchaseLine> lines, {
     required String actorUid,
-  }) async => purchaseLines = lines;
+  }) async {
+    purchaseSupplier = supplier;
+    purchaseLines = lines;
+  }
+
   @override
   Future<void> receivePurchase(String id, {required String actorUid}) async =>
       received.add(id);
@@ -663,6 +698,71 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(repo.received, ['c1']);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets(
+      'Nueva compra: el selector lista proveedores, se agrega un insumo y se guarda',
+      (tester) async {
+        repo.suppliers.add([supplier]);
+        await pump(
+          tester,
+          role: UserRole.admin,
+          screen: const PurchasingScreen(),
+        );
+        await tester.tap(find.text('Nueva compra'));
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byType(DropdownButtonFormField<String>).first);
+        await tester.pumpAndSettle();
+        expect(find.text('Avícola'), findsWidgets);
+        await tester.tap(find.text('Avícola').last);
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('Agregar insumo'));
+        await tester.pumpAndSettle();
+        expect(find.text('Insumo 1'), findsOneWidget);
+        await tester.enterText(
+          find.widgetWithText(TextFormField, 'Cantidad (kg)'),
+          '2',
+        );
+        await tester.enterText(
+          find.widgetWithText(TextFormField, 'Costo por kg (S/)'),
+          '12.50',
+        );
+        await tester.tap(find.text('Guardar'));
+        await tester.pumpAndSettle();
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 50)),
+        );
+        await tester.pumpAndSettle();
+        expect(repo.purchaseSupplier?.id, 'p1');
+        expect(repo.purchaseLines?.single.supplyId, 'i1');
+        expect(repo.purchaseLines?.single.qty, 2000);
+        expect(repo.purchaseLines?.single.unitCost, 1250);
+        await tester.pumpWidget(const SizedBox());
+      },
+    );
+
+    testWidgets('Nueva compra sin proveedores lo avisa y no guarda', (
+      tester,
+    ) async {
+      repo.suppliers.add(const []);
+      await pump(
+        tester,
+        role: UserRole.admin,
+        screen: const PurchasingScreen(),
+      );
+      await tester.tap(find.text('Nueva compra'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('No hay proveedores activos'), findsOneWidget);
+      await tester.tap(find.text('Agregar insumo'));
+      await tester.pumpAndSettle();
+      expect(find.text('Insumo 1'), findsOneWidget); // los insumos sí existen
+      await tester.tap(find.text('Guardar'));
+      await tester.pumpAndSettle();
+      expect(find.text('Elige un proveedor.'), findsOneWidget);
+      expect(repo.purchaseLines, isNull);
       await tester.pumpWidget(const SizedBox());
     });
 
