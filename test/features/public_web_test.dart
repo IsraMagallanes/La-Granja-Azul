@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:granja_azul/core/widgets/brand_mark.dart';
+import 'package:granja_azul/core/widgets/ui_kit.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -144,6 +146,27 @@ void main() {
       }
     });
   }
+
+  testWidgets(
+    'la carta no tiene banner: solo título simple alineado con los filtros',
+    (tester) async {
+      _dishCount = 2;
+      await pumpApp(tester, location: '/carta');
+      expect(find.byType(BrandBackdrop), findsNothing);
+      expect(find.byType(Image), findsNothing);
+      final title = find.text('Nuestra carta');
+      expect(title, findsOneWidget);
+      final pill = find.byType(FilterPill).first;
+      expect(tester.getTopLeft(title).dx, tester.getTopLeft(pill).dx);
+      // No queda pegado al encabezado.
+      expect(
+        tester.getTopLeft(title).dy -
+            tester.getBottomLeft(find.byType(PublicHeader)).dy,
+        greaterThanOrEqualTo(24),
+      );
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
 
   testWidgets('el encabezado navega entre carta y Quiénes somos', (
     tester,

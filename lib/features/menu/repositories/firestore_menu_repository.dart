@@ -18,13 +18,19 @@ class FirestoreMenuRepository implements MenuRepository {
   @override
   Stream<List<MenuCategory>> watchCategories() => _watch(_categories).map(
     (snapshot) =>
-        snapshot.docs.map((d) => MenuCategory.fromMap(d.id, d.data())).toList()
+        snapshot.docs
+            .where((d) => d.data()['eliminado'] != true)
+            .map((d) => MenuCategory.fromMap(d.id, d.data()))
+            .toList()
           ..sort((a, b) => a.name.compareTo(b.name)),
   );
   @override
   Stream<List<Dish>> watchDishes() => _watch(_dishes).map(
     (snapshot) =>
-        snapshot.docs.map((d) => Dish.fromMap(d.id, d.data())).toList()
+        snapshot.docs
+            .where((d) => d.data()['eliminado'] != true)
+            .map((d) => Dish.fromMap(d.id, d.data()))
+            .toList()
           ..sort((a, b) => a.name.compareTo(b.name)),
   );
   // El repositorio aporta el contexto de la operación; las pantallas siguen

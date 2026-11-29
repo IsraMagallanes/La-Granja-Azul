@@ -72,6 +72,20 @@ service cloud.firestore {
       return audit.actorUid == request.auth.uid && audit.objetivo == target;
     }
 
+    // Eliminación LÓGICA (registros con historial): solo Admin/Superadmin, solo marca
+    // el documento (eliminado, cuándo, quién y su auditoría, creada en el mismo lote)
+    // y no toca nada más. La app oculta lo eliminado de listas y selectores; el
+    // historial que lo referencia se conserva. La eliminación FÍSICA (registros sin
+    // historial) se define en cada colección con `allow delete`.
+    function softDelete(id, before, after) {
+      return isAdmin()
+        && after.diff(before).affectedKeys().hasOnly(['eliminado', 'eliminadoEn', 'eliminadoPor', 'auditoriaEliminacion'])
+        && after.eliminado == true && before.get('eliminado', false) == false
+        && after.eliminadoEn == request.time && after.eliminadoPor == request.auth.uid
+        && after.auditoriaEliminacion is string
+        && auditOk(after.auditoriaEliminacion, id);
+    }
+
     function validDocument(type, number) {
       return type == 'dni'
         ? number.matches('^[0-9]{8}$')
@@ -740,8 +754,11 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['nombre', 'activo'])
         && validText(request.resource.data.nombre, 120)
         && request.resource.data.activo is bool;
-      // Se conserva la relación de los platos, incluso al desactivar.
-      allow delete: if false;
+      // Se conserva la relación de los platos, incluso al desactivar. Eliminar: lógica
+      // (con platos eliminados) o física (nunca tuvo platos); la app comprueba los
+      // platos porque las reglas no pueden contarlos.
+      allow update: if softDelete(category, resource.data, request.resource.data);
+      allow delete: if isAdmin();
     }
 
     match /carta/{item} {
@@ -764,6 +781,7 @@ service cloud.firestore {
         && (request.resource.data.imagenUrl.size() == 0
             || request.resource.data.imagenUrl.matches('https://[^/\\s]+.*'))
         && request.resource.data.disponible is bool;
+      allow update: if softDelete(item, resource.data, request.resource.data);
       allow delete: if false;
     }
 
@@ -952,7 +970,13 @@ service cloud.firestore {
             || (resource.data.pedidoActivo == null && resource.data.get('unidaA', null) == null
               && resource.data.get('grupo', []).size() == 0)))
           || validTableLock(table) || validTableRelease(table) || validTableGroup(table));
-      allow delete: if false;
+      // Eliminar (lógica con historial; física sin historial): solo una mesa libre y no unida.
+      allow update: if softDelete(table, resource.data, request.resource.data)
+        && resource.data.pedidoActivo == null && resource.data.get('unidaA', null) == null
+        && resource.data.get('grupo', []).size() == 0;
+      allow delete: if isAdmin()
+        && resource.data.pedidoActivo == null && resource.data.get('unidaA', null) == null
+        && resource.data.get('grupo', []).size() == 0;
     }
     function validOrderShape(d) {
       let kind = d.get('tipo', 'mesa');
@@ -1457,7 +1481,7 @@ service cloud.firestore {
         && stockInt(request.resource.data.costoUnitario) && request.resource.data.costoUnitario <= 10000000
         && request.resource.data.actualizadoEn == request.time
         && request.resource.data.actualizadoPor == request.auth.uid;
-      allow delete: if false;
+      allow delete: if isAdmin() && !existsAfter(docPath('insumos', id));
     }
     // Fase 8B: al pasar un pedido a «Listo», Cocina (o la administración) descuenta
     // los insumos de la receta en el mismo lote. Solo puede tocar el stock con un
@@ -1476,7 +1500,9 @@ service cloud.firestore {
         && request.resource.data.creadoEn == request.time
         && getAfter(docPath('insumos', request.resource.data.insumoId)).data.get('codigoBarras', '') == code
         && !exists(docPath('insumos', request.resource.data.insumoId));
-      allow update, delete: if false;
+      allow update: if false;
+      // Se libera solo cuando el insumo se elimina físicamente en el mismo lote.
+      allow delete: if canStock() && !existsAfter(docPath('insumos', resource.data.insumoId));
     }
 
     // Foto del insumo (JPEG ya reducido por la app, ≤ 100 KB; Storage no está
@@ -1501,7 +1527,9 @@ service cloud.firestore {
       allow update: if (canStock() && (supplyEdit(resource.data, request.resource.data)
             || supplyStock(id, resource.data, request.resource.data)))
         || (canConsume() && supplyConsume(id, resource.data, request.resource.data));
-      allow delete: if false;
+      allow update: if softDelete(id, resource.data, request.resource.data);
+      // Física solo si nunca tuvo un movimiento (los movimientos apuntan al insumo).
+      allow delete: if isAdmin() && !resource.data.keys().hasAny(['ultimoMovimiento']);
     }
 
     // Un movimiento solo existe junto al cambio de stock de su insumo (el insumo lo
@@ -1651,7 +1679,9 @@ service cloud.firestore {
       allow create: if canPurchase() && validSupplier(request.resource.data) && request.resource.data.creadoEn == request.time;
       allow update: if canPurchase() && validSupplier(request.resource.data)
         && request.resource.data.creadoEn == resource.data.creadoEn;
-      allow delete: if false;
+      allow update: if softDelete(id, resource.data, request.resource.data);
+      // La app comprueba que no tenga compras (las reglas no pueden contarlas).
+      allow delete: if canPurchase();
     }
 
     // Cada línea cuesta pocas expresiones (las reglas admiten 1000 por evaluación):
@@ -1713,7 +1743,11 @@ service cloud.firestore {
             && request.resource.data.canceladoPorNombre == get(profilePath()).data.nombre
             && request.resource.data.canceladoEn == request.time
             && inventoryName(request.resource.data.motivoCancelacion, 3, 120)));
-      allow delete: if false;
+      // Una compra recibida o cancelada es historial: solo lógica. La pendiente no tiene
+      // movimientos ni costos: se puede borrar.
+      allow update: if softDelete(id, resource.data, request.resource.data)
+        && resource.data.estado != 'pendiente';
+      allow delete: if canPurchase() && resource.data.estado == 'pendiente';
     }
 
     // Receta de un plato: ingredientes (insumo y cantidad por porción). El costo
@@ -1764,7 +1798,8 @@ service cloud.firestore {
         && validIngredients(request.resource.data.ingredientes)
         && request.resource.data.actualizadoPor == request.auth.uid
         && request.resource.data.actualizadoEn == request.time;
-      allow delete: if false;
+      // Nada cuelga de una receta (los descuentos pasados guardan sus propias cantidades).
+      allow delete: if isAdmin();
     }
 
     // ------------------------------------------------------------- Utensilios
@@ -1838,7 +1873,8 @@ service cloud.firestore {
         && getAfter(docPath('utensilios', request.resource.data.utensilioId)).data.get('codigoBarras', '') == code;
       // Se libera solo cuando el utensilio ya no usa ese código (cambio o retiro).
       allow delete: if isAdmin()
-        && getAfter(docPath('utensilios', resource.data.utensilioId)).data.get('codigoBarras', '') != code;
+        && (!existsAfter(docPath('utensilios', resource.data.utensilioId))
+          || getAfter(docPath('utensilios', resource.data.utensilioId)).data.get('codigoBarras', '') != code);
       allow update: if false;
     }
     match /utensilios/{id} {
@@ -1846,7 +1882,9 @@ service cloud.firestore {
       allow create: if isAdmin() && validUtensilNew(id, request.resource.data);
       allow update: if (isAdmin() && utensilEdit(id, resource.data, request.resource.data))
         || (canUtensils() && utensilStock(id, resource.data, request.resource.data));
-      allow delete: if false;
+      allow update: if softDelete(id, resource.data, request.resource.data);
+      // Física solo si nunca tuvo un movimiento.
+      allow delete: if isAdmin() && !resource.data.keys().hasAny(['ultimoMovimiento']);
     }
 
     // Costos de utensilios: una versión inmutable por cambio, solo Admin.
@@ -1863,7 +1901,8 @@ service cloud.firestore {
         && request.resource.data.vigenteDesde == request.time
         && request.resource.data.creadoPor == request.auth.uid
         && getAfter(docPath('utensilios', request.resource.data.utensilioId)).data.versionCosto == request.resource.data.version;
-      allow update, delete: if false;
+      allow update: if false;
+      allow delete: if isAdmin() && !existsAfter(docPath('utensilios', resource.data.utensilioId));
     }
 
     // Directorio mínimo de meseros para elegir destinatario (solo UID, nombre y si

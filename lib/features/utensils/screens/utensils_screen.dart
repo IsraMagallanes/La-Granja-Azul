@@ -16,6 +16,8 @@ import '../../inventory/widgets/inventory_dialogs.dart' show showActionDialog;
 import '../../orders/widgets/order_async_view.dart';
 import '../../roles/models/user_role.dart';
 import '../../staff/controllers/staff_providers.dart';
+import '../../removal/controllers/removal_providers.dart';
+import '../../removal/widgets/delete_button.dart';
 import '../controllers/utensil_providers.dart';
 import '../models/utensil_models.dart';
 import '../widgets/utensil_dialogs.dart';
@@ -237,7 +239,7 @@ class _UtensilsTabState extends ConsumerState<UtensilsTab> {
   }
 }
 
-class _UtensilCard extends StatelessWidget {
+class _UtensilCard extends ConsumerWidget {
   const _UtensilCard({
     required this.utensil,
     required this.assignments,
@@ -248,7 +250,7 @@ class _UtensilCard extends StatelessWidget {
   final bool admin;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final u = utensil;
     final kinds = [
       for (final k in UtensilKind.values)
@@ -288,6 +290,12 @@ class _UtensilCard extends StatelessWidget {
                     tone: StatusTone.warning,
                   ),
                 if (admin) _AdminEditButton(utensil: u),
+                DeleteIconButton(
+                  key: ValueKey('delete-utensil-${u.id}'),
+                  name: u.name,
+                  onRemove: (actor) =>
+                      ref.read(removalServiceProvider).removeUtensil(actor, u),
+                ),
               ],
             ),
             if (u.barcode != null)

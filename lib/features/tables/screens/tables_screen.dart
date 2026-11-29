@@ -16,6 +16,8 @@ import '../../reservations/controllers/reservation_providers.dart';
 import '../../reservations/models/reservation.dart';
 import '../../roles/models/user_role.dart';
 import '../../users/models/app_user.dart';
+import '../../removal/controllers/removal_providers.dart';
+import '../../removal/widgets/delete_button.dart';
 import '../controllers/table_providers.dart';
 import '../models/restaurant_table.dart';
 import '../widgets/join_tables_dialog.dart';
@@ -314,6 +316,12 @@ class _TableTile extends ConsumerWidget {
               ),
               child: Text(context.l10n.tableEditarMesa),
             ),
+          DeleteIconButton(
+            key: ValueKey('delete-table-${table.id}'),
+            name: context.l10n.tableMesa(table.id),
+            onRemove: (actor) =>
+                ref.read(removalServiceProvider).removeTable(actor, table),
+          ),
           // Un pedido vacío ya abierto se muestra en vez de abrir otro.
           if (canOpen && table.active && !occupied && emptyOrder != null)
             TextButton(

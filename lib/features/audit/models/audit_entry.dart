@@ -73,6 +73,14 @@ abstract final class AuditAction {
   static const configurarNegocio = 'configurar_negocio';
   static const regularizarAsistencia = 'regularizar_asistencia';
   static const resolverCorreccion = 'resolver_correccion';
+  static const eliminarCategoria = 'eliminar_categoria';
+  static const eliminarPlato = 'eliminar_plato';
+  static const eliminarMesa = 'eliminar_mesa';
+  static const eliminarInsumo = 'eliminar_insumo';
+  static const eliminarProveedor = 'eliminar_proveedor';
+  static const eliminarCompra = 'eliminar_compra';
+  static const eliminarReceta = 'eliminar_receta';
+  static const eliminarUtensilio = 'eliminar_utensilio';
   static const crearUtensilio = 'crear_utensilio';
   static const editarUtensilio = 'editar_utensilio';
   static const colaborarPedido = 'colaborar_pedido';

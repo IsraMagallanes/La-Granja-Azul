@@ -3802,7 +3802,7 @@ abstract class AppLocalizations {
   /// No description provided for @menuNuestraCarta.
   ///
   /// In es, this message translates to:
-  /// **'Nuestra Carta'**
+  /// **'Nuestra carta'**
   String get menuNuestraCarta;
 
   /// No description provided for @menuDisfrutaElMejorSabor.
@@ -6809,6 +6809,246 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'La información de La Granja Azul aún no está disponible.'**
   String get publicSinInformacion;
+
+  /// No description provided for @dashRefrescar.
+  ///
+  /// In es, this message translates to:
+  /// **'Actualizar datos'**
+  String get dashRefrescar;
+
+  /// No description provided for @dashVentasHoy.
+  ///
+  /// In es, this message translates to:
+  /// **'Ventas de hoy'**
+  String get dashVentasHoy;
+
+  /// No description provided for @dashVsAyer.
+  ///
+  /// In es, this message translates to:
+  /// **'{p1} vs ayer'**
+  String dashVsAyer(Object p1);
+
+  /// No description provided for @dashVentas7Dias.
+  ///
+  /// In es, this message translates to:
+  /// **'Ventas de los últimos 7 días'**
+  String get dashVentas7Dias;
+
+  /// No description provided for @dashPedidosPorHora.
+  ///
+  /// In es, this message translates to:
+  /// **'Pedidos por hora (hoy)'**
+  String get dashPedidosPorHora;
+
+  /// No description provided for @dashPedidosPorEstado.
+  ///
+  /// In es, this message translates to:
+  /// **'Pedidos por estado (7 días)'**
+  String get dashPedidosPorEstado;
+
+  /// No description provided for @dashTopProductos.
+  ///
+  /// In es, this message translates to:
+  /// **'Productos más vendidos de la semana'**
+  String get dashTopProductos;
+
+  /// No description provided for @dashSinVentasSemana.
+  ///
+  /// In es, this message translates to:
+  /// **'Aún no hay ventas registradas esta semana'**
+  String get dashSinVentasSemana;
+
+  /// No description provided for @dashSinPedidosHoy.
+  ///
+  /// In es, this message translates to:
+  /// **'Aún no hay pedidos hoy'**
+  String get dashSinPedidosHoy;
+
+  /// No description provided for @dashSinPedidosSemana.
+  ///
+  /// In es, this message translates to:
+  /// **'Aún no hay pedidos en los últimos 7 días'**
+  String get dashSinPedidosSemana;
+
+  /// No description provided for @dashSinProductos.
+  ///
+  /// In es, this message translates to:
+  /// **'Aún no hay productos vendidos esta semana'**
+  String get dashSinProductos;
+
+  /// No description provided for @dashUnidades.
+  ///
+  /// In es, this message translates to:
+  /// **'{p1} uds.'**
+  String dashUnidades(Object p1);
+
+  /// No description provided for @dashPedidosN.
+  ///
+  /// In es, this message translates to:
+  /// **'{p1} pedidos'**
+  String dashPedidosN(Object p1);
+
+  /// No description provided for @dashErrorCarga.
+  ///
+  /// In es, this message translates to:
+  /// **'No se pudieron cargar los datos. Pulsa «Actualizar datos» para reintentar.'**
+  String get dashErrorCarga;
+
+  /// No description provided for @dashTruncado.
+  ///
+  /// In es, this message translates to:
+  /// **'Según los {p1} pedidos cobrados más recientes.'**
+  String dashTruncado(Object p1);
+
+  /// No description provided for @dashTotalSemana.
+  ///
+  /// In es, this message translates to:
+  /// **'Total de la semana: {p1}'**
+  String dashTotalSemana(Object p1);
+
+  /// No description provided for @dashTotalPedidos.
+  ///
+  /// In es, this message translates to:
+  /// **'pedidos'**
+  String get dashTotalPedidos;
+
+  /// No description provided for @pagingMostrando.
+  ///
+  /// In es, this message translates to:
+  /// **'Mostrando {p1}-{p2} de {p3}'**
+  String pagingMostrando(Object p1, Object p2, Object p3);
+
+  /// No description provided for @pagingAnterior.
+  ///
+  /// In es, this message translates to:
+  /// **'Página anterior'**
+  String get pagingAnterior;
+
+  /// No description provided for @pagingSiguiente.
+  ///
+  /// In es, this message translates to:
+  /// **'Página siguiente'**
+  String get pagingSiguiente;
+
+  /// No description provided for @pagingPagina.
+  ///
+  /// In es, this message translates to:
+  /// **'Página {p1}'**
+  String pagingPagina(Object p1);
+
+  /// No description provided for @pagingLimpiarBusqueda.
+  ///
+  /// In es, this message translates to:
+  /// **'Borrar búsqueda'**
+  String get pagingLimpiarBusqueda;
+
+  /// No description provided for @dishSearchHint.
+  ///
+  /// In es, this message translates to:
+  /// **'Buscar platos por nombre'**
+  String get dishSearchHint;
+
+  /// No description provided for @dishSearchNoResults.
+  ///
+  /// In es, this message translates to:
+  /// **'No se encontraron platos para \'{p1}\''**
+  String dishSearchNoResults(Object p1);
+
+  /// No description provided for @menuFiltroCategoria.
+  ///
+  /// In es, this message translates to:
+  /// **'Categoría'**
+  String get menuFiltroCategoria;
+
+  /// No description provided for @menuTodasLasCategorias.
+  ///
+  /// In es, this message translates to:
+  /// **'Todas las categorías'**
+  String get menuTodasLasCategorias;
+
+  /// No description provided for @menuSinPlatosEnCategoria.
+  ///
+  /// In es, this message translates to:
+  /// **'Esta categoría aún no tiene platos.'**
+  String get menuSinPlatosEnCategoria;
+
+  /// No description provided for @recipesFilterAll.
+  ///
+  /// In es, this message translates to:
+  /// **'Todas'**
+  String get recipesFilterAll;
+
+  /// No description provided for @recipesFilterWith.
+  ///
+  /// In es, this message translates to:
+  /// **'Con receta'**
+  String get recipesFilterWith;
+
+  /// No description provided for @recipesFilterWithout.
+  ///
+  /// In es, this message translates to:
+  /// **'Sin receta'**
+  String get recipesFilterWithout;
+
+  /// No description provided for @recipesNingunPlato.
+  ///
+  /// In es, this message translates to:
+  /// **'Ningún plato coincide con el filtro.'**
+  String get recipesNingunPlato;
+
+  /// No description provided for @removalEliminar.
+  ///
+  /// In es, this message translates to:
+  /// **'Eliminar'**
+  String get removalEliminar;
+
+  /// No description provided for @removalSoloAdmin.
+  ///
+  /// In es, this message translates to:
+  /// **'Solo el Administrador o el Superadministrador pueden eliminar registros.'**
+  String get removalSoloAdmin;
+
+  /// No description provided for @removalConfirmTitulo.
+  ///
+  /// In es, this message translates to:
+  /// **'¿Eliminar «{p1}»?'**
+  String removalConfirmTitulo(Object p1);
+
+  /// No description provided for @removalConfirmMensaje.
+  ///
+  /// In es, this message translates to:
+  /// **'Si el registro no tiene historial se borra definitivamente. Si lo tiene (pedidos, movimientos o compras), se oculta de las listas pero su historial se conserva. Quedará registrado en la auditoría.'**
+  String get removalConfirmMensaje;
+
+  /// No description provided for @removalEliminado.
+  ///
+  /// In es, this message translates to:
+  /// **'«{p1}» eliminado.'**
+  String removalEliminado(Object p1);
+
+  /// No description provided for @removalEliminadoConHistorial.
+  ///
+  /// In es, this message translates to:
+  /// **'«{p1}» eliminado. Se conserva su historial.'**
+  String removalEliminadoConHistorial(Object p1);
+
+  /// No description provided for @removalCategoriaConPlatos.
+  ///
+  /// In es, this message translates to:
+  /// **'No se puede eliminar la categoría «{p1}»: tiene {p2} platos. Elimina o cambia de categoría esos platos primero.'**
+  String removalCategoriaConPlatos(Object p1, Object p2);
+
+  /// No description provided for @removalMesaOcupada.
+  ///
+  /// In es, this message translates to:
+  /// **'La mesa {p1} tiene un pedido activo: no se puede eliminar.'**
+  String removalMesaOcupada(Object p1);
+
+  /// No description provided for @removalMesaUnida.
+  ///
+  /// In es, this message translates to:
+  /// **'La mesa {p1} está unida a otras: sepárala antes de eliminarla.'**
+  String removalMesaUnida(Object p1);
 }
 
 class _AppLocalizationsDelegate

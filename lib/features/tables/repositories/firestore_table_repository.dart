@@ -16,7 +16,10 @@ class FirestoreTableRepository implements TableRepository {
       .snapshots()
       .map(
         (s) =>
-            s.docs.map((d) => RestaurantTable.fromMap(d.id, d.data())).toList()
+            s.docs
+                .where((d) => d.data()['eliminado'] != true)
+                .map((d) => RestaurantTable.fromMap(d.id, d.data()))
+                .toList()
               ..sort((a, b) => int.parse(a.id).compareTo(int.parse(b.id))),
       );
   @override

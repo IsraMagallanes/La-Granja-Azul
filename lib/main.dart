@@ -3,8 +3,12 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+
+import 'features/removal/controllers/removal_providers.dart';
+import 'features/removal/repositories/firestore_removal_repository.dart';
 import 'features/business/controllers/business_providers.dart';
 import 'features/business/repositories/firestore_business_repository.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'app.dart';
@@ -81,6 +85,9 @@ Future<void> main() async {
         ),
         inventoryRepositoryProvider.overrideWithValue(
           FirestoreInventoryRepository(firestore),
+        ),
+        removalRepositoryProvider.overrideWithValue(
+          FirestoreRemovalRepository(firestore),
         ),
         utensilRepositoryProvider.overrideWithValue(
           FirestoreUtensilRepository(firestore),

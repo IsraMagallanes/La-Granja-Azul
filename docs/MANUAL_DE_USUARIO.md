@@ -493,6 +493,20 @@ La carta (categorías y platos) se guarda en el propio dispositivo cada vez que 
 - Si es la primera vez que se abre la aplicación y no hay conexión, no hay copia que mostrar y aparece el mensaje de error habitual con el botón **Reintentar**.
 - Si el dispositivo no puede guardar la copia (poco espacio, por ejemplo), la carta se ve igual con conexión; solo se pierde la ayuda sin conexión.
 
+### 7.1.9 Buscar y recorrer los platos ✅ (nuevo)
+
+En **Carta › Administración de la carta** (y en **Insumos › Recetas**) la lista de platos se muestra de **20 en 20**.
+
+- **Buscar:** escribe el nombre en la barra de búsqueda; no importan las mayúsculas ni las tildes («bufalo» encuentra «BÚFALO»). La lista se filtra medio segundo después de dejar de escribir y vuelve a la página 1. La **x** borra la búsqueda. Si no hay coincidencias verás «No se encontraron platos para '…'».
+- **Categoría (Carta):** elige una en el desplegable o toca su tarjeta en la lista de categorías; tócala otra vez para volver a todas.
+- **Recetas:** los botones **Todas / Con receta / Sin receta** filtran los platos.
+- **Páginas:** al pie, flechas, números de página y el resumen «Mostrando 21-40 de 57».
+- Tu búsqueda, filtro y página se **conservan** al editar un plato o una receta y al volver a la pantalla.
+
+### 7.1.10 Eliminar registros ✅ (nuevo)
+
+Solo Administrador y Superadministrador ven el ícono de papelera junto al de editar (carta, mesas, insumos, proveedores, compras, recetas y utensilios). Pide confirmación y avisa el resultado. Si el registro tiene historial se oculta pero el historial se conserva; si no, se borra. Una categoría con platos no se puede eliminar (se indica cuántos tiene) y una mesa ocupada o unida tampoco. Cada eliminación queda en la auditoría.
+
 ### 7.2 Mesas
 
 **Quién ve:** Mesero, Cajero, Administrador y Superadministrador (menú **Mesas**; el Mesero también las ve en la pestaña **Mesas** de su pantalla **Mesero**). Cocina no tiene esta pantalla.
@@ -1094,11 +1108,13 @@ Pestañas:
 Muestra:
 
 - Saludo con tu nombre y tu rol.
-- **Pedidos hoy**, **Pedidos abiertos** y **Mesas ocupadas** (por ejemplo `3 / 8`).
+- Cuatro indicadores: **Ventas de hoy**, **Pedidos hoy**, **Pedidos abiertos** y **Mesas ocupadas** (por ejemplo `3 / 8`). Ventas y pedidos de hoy muestran la variación frente a ayer (por ejemplo «+12% vs ayer») cuando ayer hubo datos.
+- **Gráficos** (pasa el cursor o toca para ver el detalle): ventas de los últimos 7 días, pedidos de hoy por hora, pedidos por estado (7 días) y los 5 productos más vendidos de la semana. Si todavía no hay datos, cada gráfico lo dice (por ejemplo «Aún no hay ventas registradas esta semana»). Las ventas no incluyen pedidos cancelados.
+- Botón **Actualizar datos** (arriba a la derecha) para volver a leer ventas y productos; pedidos y mesas se actualizan solos.
 - **Últimos pedidos**: los 5 más recientes (mesa, responsable, productos, estado).
 - **Permisos del rol**: etiquetas técnicas de lo que tu rol puede hacer. Son solo informativas.
 
-🟡 Aún **no** muestra ingresos, reservas ni gráficos.
+🟡 Todavía **no** muestra reservas. El top de productos usa los últimos 100 pedidos cobrados de la semana.
 
 ### 7.12 Usuarios (personal)
 

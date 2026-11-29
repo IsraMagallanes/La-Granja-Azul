@@ -1,5 +1,7 @@
 import 'dart:typed_data';
 
+import '../../../core/paging/paging.dart';
+
 import 'package:flutter/material.dart' show MaterialPageRoute;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -84,3 +86,13 @@ final barcodeReaderProvider = Provider<BarcodeReader>(
         MaterialPageRoute(builder: (_) => const BarcodeScanPage()),
       ),
 );
+
+/// Búsqueda, filtro (con/sin receta) y página de la pestaña Recetas. Se
+/// conserva al editar una receta y al cambiar de pestaña.
+final recipesQueryProvider = NotifierProvider<ListQueryController, ListQuery>(
+  ListQueryController.new,
+);
+
+/// Valores del filtro de [recipesQueryProvider] (null = todas).
+const recipeFilterWith = 'con';
+const recipeFilterWithout = 'sin';

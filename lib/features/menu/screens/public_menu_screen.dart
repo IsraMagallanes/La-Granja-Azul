@@ -1,13 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/format/money.dart';
 
 import '../../../core/theme/app_colors.dart';
-import '../../../core/widgets/brand_mark.dart';
 import '../../../core/widgets/motion.dart';
 import '../../../core/widgets/ui_kit.dart';
-import '../../business/controllers/business_providers.dart';
 import '../../business/widgets/public_page_shell.dart';
 import '../../../core/routing/app_routes.dart';
 import '../models/dish.dart';
@@ -30,40 +27,39 @@ class _PublicMenuScreenState extends State<PublicMenuScreen> {
   @override
   Widget build(BuildContext context) => PublicPageShell(
     current: AppRoute.publicMenu,
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const _Hero(),
-        ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 240),
-          child: MenuAsyncView(
-            expand: false,
-            builder: (catalog) {
-              final categories = catalog.categories
-                  .where((c) => c.active)
-                  .toList();
-              if (categories.isEmpty) {
-                return Padding(
-                  padding: const EdgeInsets.all(48),
-                  child: Center(
-                    child: Text(context.l10n.menuAunNoHayCategorias),
-                  ),
-                );
-              }
-              final selected = categories.any((c) => c.id == _categoryId)
-                  ? _categoryId
-                  : null;
-              final shown = selected == null
-                  ? categories
-                  : categories.where((c) => c.id == selected).toList();
-              return Align(
-                alignment: Alignment.topCenter,
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 1100),
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Column(
+    child: Align(
+      alignment: Alignment.topCenter,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 1100),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 32, 16, 24),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const _MenuHeading(),
+              ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 200),
+                child: MenuAsyncView(
+                  expand: false,
+                  builder: (catalog) {
+                    final categories = catalog.categories
+                        .where((c) => c.active)
+                        .toList();
+                    if (categories.isEmpty) {
+                      return Padding(
+                        padding: const EdgeInsets.all(48),
+                        child: Center(
+                          child: Text(context.l10n.menuAunNoHayCategorias),
+                        ),
+                      );
+                    }
+                    final selected = categories.any((c) => c.id == _categoryId)
+                        ? _categoryId
+                        : null;
+                    final shown = selected == null
+                        ? categories
+                        : categories.where((c) => c.id == selected).toList();
+                    return Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         SingleChildScrollView(
@@ -122,14 +118,14 @@ class _PublicMenuScreenState extends State<PublicMenuScreen> {
                           ),
                         ],
                       ],
-                    ),
-                  ),
+                    );
+                  },
                 ),
-              );
-            },
+              ),
+            ],
           ),
         ),
-      ],
+      ),
     ),
   );
 }
@@ -140,50 +136,29 @@ List<Dish> _availableFirst(List<Dish> dishes) => [
   ...dishes.where((d) => !d.available),
 ];
 
-class _Hero extends ConsumerWidget {
-  const _Hero();
+/// Título simple de la carta, alineado con los filtros (sin fondo ni imágenes).
+class _MenuHeading extends StatelessWidget {
+  const _MenuHeading();
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final description =
-        ref.watch(businessProfileProvider).value?.description ?? '';
-    return BrandBackdrop(
-      child: SafeArea(
-        bottom: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(24, 28, 24, 28),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                context.l10n.menuNuestraCarta,
-                style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                  color: AppColors.white,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                context.l10n.menuDisfrutaElMejorSabor,
-                style: TextStyle(color: Colors.white70),
-              ),
-              if (description.isNotEmpty) ...[
-                const SizedBox(height: 10),
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 640),
-                  child: Text(
-                    description,
-                    key: const ValueKey('hero-description'),
-                    style: const TextStyle(color: Colors.white70, height: 1.4),
-                  ),
-                ),
-              ],
-            ],
-          ),
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 20),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          context.l10n.menuNuestraCarta,
+          style: Theme.of(context).textTheme.headlineMedium
+              ?.copyWith(color: AppColors.heading, fontWeight: FontWeight.w800),
         ),
-      ),
-    );
-  }
+        const SizedBox(height: 4),
+        Text(
+          context.l10n.menuDisfrutaElMejorSabor,
+          style: TextStyle(color: AppColors.inkMuted, fontSize: 14),
+        ),
+      ],
+    ),
+  );
 }
 
 class _DishRow extends StatelessWidget {

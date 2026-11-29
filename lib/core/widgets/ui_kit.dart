@@ -136,7 +136,9 @@ class StatCard extends StatelessWidget {
                     Text(
                       hint!,
                       overflow: TextOverflow.ellipsis,
-                      style: text.bodySmall?.copyWith(color: AppColors.inkMuted),
+                      style: text.bodySmall?.copyWith(
+                        color: AppColors.inkMuted,
+                      ),
                     ),
                 ],
               ),

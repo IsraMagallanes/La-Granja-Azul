@@ -3,13 +3,19 @@ import '../../../core/format/money.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/paging/paging.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/widgets/pagination_bar.dart';
+import '../../../core/widgets/search_bar_field.dart';
 import '../../../core/time/lima_time.dart';
 import '../../../core/widgets/page_scaffold.dart';
 import '../../../core/widgets/ui_kit.dart';
 import '../../menu/controllers/menu_providers.dart';
 import '../../menu/models/dish.dart';
+import '../../menu/services/dish_filter.dart';
 import '../../orders/widgets/order_async_view.dart';
+import '../../removal/controllers/removal_providers.dart';
+import '../../removal/widgets/delete_button.dart';
 import '../controllers/inventory_providers.dart';
 import '../models/inventory_models.dart';
 import '../widgets/inventory_dialogs.dart';
@@ -156,6 +162,26 @@ class _SupplyCard extends ConsumerWidget {
                 icon: const Icon(Icons.edit),
                 onPressed: () =>
                     showActionDialog(context, SupplyDialog(supply: supply)),
+              ),
+              DeleteIconButton(
+                key: ValueKey('delete-supply-${supply.id}'),
+                name: supply.name,
+                onRemove: (actor) => ref
+                    .read(removalServiceProvider)
+                    .removeSupply(
+                      actor,
+                      supply,
+                      usedInRecipes:
+                          (ref.read(recipesProvider).value ?? const []).any(
+                            (r) => r.ingredients.any(
+                              (i) => i.supplyId == supply.id,
+                            ),
+                          ),
+                      inPurchases:
+                          (ref.read(purchasesProvider).value ?? const []).any(
+                            (p) => p.lines.any((l) => l.supplyId == supply.id),
+                          ),
+                    ),
               ),
             ],
           ),
@@ -305,6 +331,16 @@ class RecipesTab extends ConsumerWidget {
           final recipeById = {
             for (final r in recipes.value ?? const <Recipe>[]) r.dishId: r,
           };
+          bool hasRecipe(Dish d) =>
+              (recipeById[d.id]?.ingredients ?? const []).isNotEmpty;
+          final query = ref.watch(recipesQueryProvider);
+          final controller = ref.read(recipesQueryProvider.notifier);
+          final slice = PageSlice.of([
+            for (final d in filterDishes(menu.dishes, text: query.text))
+              if (query.filter == null ||
+                  (query.filter == recipeFilterWith) == hasRecipe(d))
+                d,
+          ], query.page);
           return PageBody(
             child: ListView(
               children: [
@@ -316,8 +352,53 @@ class RecipesTab extends ConsumerWidget {
                   StateMessage(
                     icon: Icons.menu_book,
                     title: context.l10n.inventoryNoHayPlatosEnLa,
+                  )
+                else ...[
+                  Wrap(
+                    spacing: 12,
+                    runSpacing: 8,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      SizedBox(
+                        width: 360,
+                        child: SearchBarField(
+                          key: const ValueKey('recipe-search'),
+                          initialText: query.text,
+                          hint: context.l10n.dishSearchHint,
+                          onChanged: controller.search,
+                        ),
+                      ),
+                      FilterPill(
+                        key: const ValueKey('recipe-filter-all'),
+                        label: context.l10n.recipesFilterAll,
+                        selected: query.filter == null,
+                        onTap: () => controller.filter(null),
+                      ),
+                      FilterPill(
+                        key: const ValueKey('recipe-filter-with'),
+                        label: context.l10n.recipesFilterWith,
+                        selected: query.filter == recipeFilterWith,
+                        onTap: () => controller.filter(recipeFilterWith),
+                      ),
+                      FilterPill(
+                        key: const ValueKey('recipe-filter-without'),
+                        label: context.l10n.recipesFilterWithout,
+                        selected: query.filter == recipeFilterWithout,
+                        onTap: () => controller.filter(recipeFilterWithout),
+                      ),
+                    ],
                   ),
-                for (final d in menu.dishes)
+                  const SizedBox(height: 12),
+                  if (slice.isEmpty)
+                    StateMessage(
+                      key: const ValueKey('recipe-empty'),
+                      icon: Icons.search_off,
+                      title: query.text.trim().isEmpty
+                          ? context.l10n.recipesNingunPlato
+                          : context.l10n.dishSearchNoResults(query.text.trim()),
+                    ),
+                ],
+                for (final d in slice.items)
                   if (actorIsAdminOf(ref))
                     _AdminRecipeRow(
                       dish: d,
@@ -331,6 +412,7 @@ class RecipesTab extends ConsumerWidget {
                       recipe: recipeById[d.id],
                       supplies: byId,
                     ),
+                PaginationBar(slice: slice, onPage: controller.goTo),
               ],
             ),
           );
@@ -411,23 +493,36 @@ class _AdminRecipeRow extends ConsumerWidget {
                         : '')
               : context.l10n.inventorySinRecetaPrecio(context.money(price)),
         ),
-        trailing: TextButton(
-          onPressed: () => showActionDialog(
-            context,
-            RecipeDialog(
-              dishId: dish.id,
-              dishName: dish.name,
-              priceCents: price,
-              supplies: supplyList,
-              costs: costs,
-              recipe: recipe,
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextButton(
+              onPressed: () => showActionDialog(
+                context,
+                RecipeDialog(
+                  dishId: dish.id,
+                  dishName: dish.name,
+                  priceCents: price,
+                  supplies: supplyList,
+                  costs: costs,
+                  recipe: recipe,
+                ),
+              ),
+              child: Text(
+                has
+                    ? context.l10n.inventoryEditar
+                    : context.l10n.enumPermissionActionCreate,
+              ),
             ),
-          ),
-          child: Text(
-            has
-                ? context.l10n.inventoryEditar
-                : context.l10n.enumPermissionActionCreate,
-          ),
+            if (has)
+              DeleteIconButton(
+                key: ValueKey('delete-recipe-${dish.id}'),
+                name: dish.name,
+                onRemove: (actor) => ref
+                    .read(removalServiceProvider)
+                    .removeRecipe(actor, dishId: dish.id, dishName: dish.name),
+              ),
+          ],
         ),
       ),
     );

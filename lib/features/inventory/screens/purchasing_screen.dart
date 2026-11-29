@@ -9,6 +9,8 @@ import '../../../core/widgets/page_scaffold.dart';
 import '../../../core/widgets/ui_kit.dart';
 import '../../orders/widgets/operation_button.dart';
 import '../../orders/widgets/order_async_view.dart';
+import '../../removal/controllers/removal_providers.dart';
+import '../../removal/widgets/delete_button.dart';
 import '../controllers/inventory_providers.dart';
 import '../models/inventory_models.dart';
 import '../widgets/inventory_dialogs.dart';
@@ -106,6 +108,13 @@ class SuppliersTab extends ConsumerWidget {
                         SupplierDialog(supplier: s),
                       ),
                     ),
+                    DeleteIconButton(
+                      key: ValueKey('delete-supplier-${s.id}'),
+                      name: s.name,
+                      onRemove: (actor) => ref
+                          .read(removalServiceProvider)
+                          .removeSupplier(actor, s),
+                    ),
                   ],
                 ),
               ),
@@ -180,6 +189,12 @@ class _PurchaseCard extends ConsumerWidget {
                   ),
                 ),
                 StatusPill(p.status.label, tone: tone),
+                DeleteIconButton(
+                  key: ValueKey('delete-purchase-${p.id}'),
+                  name: p.supplierName,
+                  onRemove: (actor) =>
+                      ref.read(removalServiceProvider).removePurchase(actor, p),
+                ),
               ],
             ),
             Text(

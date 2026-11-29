@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rxdart/rxdart.dart';
 
+import '../../../core/paging/paging.dart';
 import '../models/dish.dart';
 import '../models/menu_cache_status.dart';
 import '../models/menu_category.dart';
@@ -62,4 +63,11 @@ final menuCatalogProvider = StreamProvider.autoDispose<MenuCatalog>((ref) {
 /// caché (pruebas) siempre es «desconocido» y no se muestra ningún aviso.
 final menuCacheStatusProvider = StreamProvider.autoDispose<MenuCacheStatus>(
   (ref) => Stream.value(MenuCacheStatus.unknown),
+);
+
+/// Búsqueda, categoría y página de la administración de la carta. No se
+/// destruye al cerrar un editor ni al cambiar de pantalla: al volver se
+/// conserva lo que la persona tenía.
+final menuAdminQueryProvider = NotifierProvider<ListQueryController, ListQuery>(
+  ListQueryController.new,
 );

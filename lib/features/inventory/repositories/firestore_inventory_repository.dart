@@ -35,10 +35,12 @@ class FirestoreInventoryRepository implements InventoryRepository {
   Stream<List<T>> _watch<T>(
     String name,
     T Function(String, Map<String, dynamic>) build,
-  ) =>
-      _col(name)
-          .snapshots()
-          .map((s) => [for (final d in s.docs) build(d.id, d.data())]);
+  ) => _col(name).snapshots().map(
+    (s) => [
+      for (final d in s.docs)
+        if (d.data()['eliminado'] != true) build(d.id, d.data()),
+    ],
+  );
 
   @override
   Stream<List<Supply>> watchSupplies() => _watch(_supplies, Supply.fromMap).map(
@@ -69,7 +71,12 @@ class FirestoreInventoryRepository implements InventoryRepository {
       .orderBy('creadoEn', descending: true)
       .limit(60)
       .snapshots()
-      .map((s) => [for (final d in s.docs) Purchase.fromMap(d.id, d.data())]);
+      .map(
+        (s) => [
+          for (final d in s.docs)
+            if (d.data()['eliminado'] != true) Purchase.fromMap(d.id, d.data()),
+        ],
+      );
 
   @override
   Stream<List<Recipe>> watchRecipes() => _watch(_recipes, Recipe.fromMap);

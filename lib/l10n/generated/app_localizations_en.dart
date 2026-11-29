@@ -2191,7 +2191,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'You will find dishes in this category soon.';
 
   @override
-  String get menuNuestraCarta => 'Our Menu';
+  String get menuNuestraCarta => 'Our menu';
 
   @override
   String get menuDisfrutaElMejorSabor =>
@@ -4042,4 +4042,155 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get publicSinInformacion =>
       'La Granja Azul’s information is not available yet.';
+
+  @override
+  String get dashRefrescar => 'Refresh data';
+
+  @override
+  String get dashVentasHoy => 'Sales today';
+
+  @override
+  String dashVsAyer(Object p1) {
+    return '$p1 vs yesterday';
+  }
+
+  @override
+  String get dashVentas7Dias => 'Sales in the last 7 days';
+
+  @override
+  String get dashPedidosPorHora => 'Orders per hour (today)';
+
+  @override
+  String get dashPedidosPorEstado => 'Orders by status (7 days)';
+
+  @override
+  String get dashTopProductos => 'Best-selling products this week';
+
+  @override
+  String get dashSinVentasSemana => 'No sales recorded this week yet';
+
+  @override
+  String get dashSinPedidosHoy => 'No orders yet today';
+
+  @override
+  String get dashSinPedidosSemana => 'No orders in the last 7 days yet';
+
+  @override
+  String get dashSinProductos => 'No products sold this week yet';
+
+  @override
+  String dashUnidades(Object p1) {
+    return '$p1 units';
+  }
+
+  @override
+  String dashPedidosN(Object p1) {
+    return '$p1 orders';
+  }
+
+  @override
+  String get dashErrorCarga =>
+      'The data could not be loaded. Press “Refresh data” to retry.';
+
+  @override
+  String dashTruncado(Object p1) {
+    return 'Based on the $p1 most recent paid orders.';
+  }
+
+  @override
+  String dashTotalSemana(Object p1) {
+    return 'Week total: $p1';
+  }
+
+  @override
+  String get dashTotalPedidos => 'orders';
+
+  @override
+  String pagingMostrando(Object p1, Object p2, Object p3) {
+    return 'Showing $p1-$p2 of $p3';
+  }
+
+  @override
+  String get pagingAnterior => 'Previous page';
+
+  @override
+  String get pagingSiguiente => 'Next page';
+
+  @override
+  String pagingPagina(Object p1) {
+    return 'Page $p1';
+  }
+
+  @override
+  String get pagingLimpiarBusqueda => 'Clear search';
+
+  @override
+  String get dishSearchHint => 'Search dishes by name';
+
+  @override
+  String dishSearchNoResults(Object p1) {
+    return 'No dishes found for \'$p1\'';
+  }
+
+  @override
+  String get menuFiltroCategoria => 'Category';
+
+  @override
+  String get menuTodasLasCategorias => 'All categories';
+
+  @override
+  String get menuSinPlatosEnCategoria => 'This category has no dishes yet.';
+
+  @override
+  String get recipesFilterAll => 'All';
+
+  @override
+  String get recipesFilterWith => 'With recipe';
+
+  @override
+  String get recipesFilterWithout => 'Without recipe';
+
+  @override
+  String get recipesNingunPlato => 'No dish matches the filter.';
+
+  @override
+  String get removalEliminar => 'Delete';
+
+  @override
+  String get removalSoloAdmin =>
+      'Only the Administrator or Superadmin can delete records.';
+
+  @override
+  String removalConfirmTitulo(Object p1) {
+    return 'Delete “$p1”?';
+  }
+
+  @override
+  String get removalConfirmMensaje =>
+      'If the record has no history it is deleted for good. If it does (orders, movements or purchases), it is hidden from lists but its history is kept. It will be recorded in the audit log.';
+
+  @override
+  String removalEliminado(Object p1) {
+    return '“$p1” deleted.';
+  }
+
+  @override
+  String removalEliminadoConHistorial(Object p1) {
+    return '“$p1” deleted. Its history is kept.';
+  }
+
+  @override
+  String removalCategoriaConPlatos(Object p1, Object p2) {
+    return 'The category “$p1” cannot be deleted: it has $p2 dishes. Delete or move those dishes first.';
+  }
+
+  @override
+  String removalMesaOcupada(Object p1) {
+    return 'Table $p1 has an active order: it cannot be deleted.';
+  }
+
+  @override
+  String removalMesaUnida(Object p1) {
+    return 'Table $p1 is joined to others: separate it before deleting.';
+  }
 }

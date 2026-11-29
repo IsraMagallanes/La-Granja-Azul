@@ -2199,7 +2199,7 @@ class AppLocalizationsEs extends AppLocalizations {
       'Próximamente encontrarás platos en esta categoría.';
 
   @override
-  String get menuNuestraCarta => 'Nuestra Carta';
+  String get menuNuestraCarta => 'Nuestra carta';
 
   @override
   String get menuDisfrutaElMejorSabor =>
@@ -4057,4 +4057,155 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String get publicSinInformacion =>
       'La información de La Granja Azul aún no está disponible.';
+
+  @override
+  String get dashRefrescar => 'Actualizar datos';
+
+  @override
+  String get dashVentasHoy => 'Ventas de hoy';
+
+  @override
+  String dashVsAyer(Object p1) {
+    return '$p1 vs ayer';
+  }
+
+  @override
+  String get dashVentas7Dias => 'Ventas de los últimos 7 días';
+
+  @override
+  String get dashPedidosPorHora => 'Pedidos por hora (hoy)';
+
+  @override
+  String get dashPedidosPorEstado => 'Pedidos por estado (7 días)';
+
+  @override
+  String get dashTopProductos => 'Productos más vendidos de la semana';
+
+  @override
+  String get dashSinVentasSemana => 'Aún no hay ventas registradas esta semana';
+
+  @override
+  String get dashSinPedidosHoy => 'Aún no hay pedidos hoy';
+
+  @override
+  String get dashSinPedidosSemana => 'Aún no hay pedidos en los últimos 7 días';
+
+  @override
+  String get dashSinProductos => 'Aún no hay productos vendidos esta semana';
+
+  @override
+  String dashUnidades(Object p1) {
+    return '$p1 uds.';
+  }
+
+  @override
+  String dashPedidosN(Object p1) {
+    return '$p1 pedidos';
+  }
+
+  @override
+  String get dashErrorCarga =>
+      'No se pudieron cargar los datos. Pulsa «Actualizar datos» para reintentar.';
+
+  @override
+  String dashTruncado(Object p1) {
+    return 'Según los $p1 pedidos cobrados más recientes.';
+  }
+
+  @override
+  String dashTotalSemana(Object p1) {
+    return 'Total de la semana: $p1';
+  }
+
+  @override
+  String get dashTotalPedidos => 'pedidos';
+
+  @override
+  String pagingMostrando(Object p1, Object p2, Object p3) {
+    return 'Mostrando $p1-$p2 de $p3';
+  }
+
+  @override
+  String get pagingAnterior => 'Página anterior';
+
+  @override
+  String get pagingSiguiente => 'Página siguiente';
+
+  @override
+  String pagingPagina(Object p1) {
+    return 'Página $p1';
+  }
+
+  @override
+  String get pagingLimpiarBusqueda => 'Borrar búsqueda';
+
+  @override
+  String get dishSearchHint => 'Buscar platos por nombre';
+
+  @override
+  String dishSearchNoResults(Object p1) {
+    return 'No se encontraron platos para \'$p1\'';
+  }
+
+  @override
+  String get menuFiltroCategoria => 'Categoría';
+
+  @override
+  String get menuTodasLasCategorias => 'Todas las categorías';
+
+  @override
+  String get menuSinPlatosEnCategoria => 'Esta categoría aún no tiene platos.';
+
+  @override
+  String get recipesFilterAll => 'Todas';
+
+  @override
+  String get recipesFilterWith => 'Con receta';
+
+  @override
+  String get recipesFilterWithout => 'Sin receta';
+
+  @override
+  String get recipesNingunPlato => 'Ningún plato coincide con el filtro.';
+
+  @override
+  String get removalEliminar => 'Eliminar';
+
+  @override
+  String get removalSoloAdmin =>
+      'Solo el Administrador o el Superadministrador pueden eliminar registros.';
+
+  @override
+  String removalConfirmTitulo(Object p1) {
+    return '¿Eliminar «$p1»?';
+  }
+
+  @override
+  String get removalConfirmMensaje =>
+      'Si el registro no tiene historial se borra definitivamente. Si lo tiene (pedidos, movimientos o compras), se oculta de las listas pero su historial se conserva. Quedará registrado en la auditoría.';
+
+  @override
+  String removalEliminado(Object p1) {
+    return '«$p1» eliminado.';
+  }
+
+  @override
+  String removalEliminadoConHistorial(Object p1) {
+    return '«$p1» eliminado. Se conserva su historial.';
+  }
+
+  @override
+  String removalCategoriaConPlatos(Object p1, Object p2) {
+    return 'No se puede eliminar la categoría «$p1»: tiene $p2 platos. Elimina o cambia de categoría esos platos primero.';
+  }
+
+  @override
+  String removalMesaOcupada(Object p1) {
+    return 'La mesa $p1 tiene un pedido activo: no se puede eliminar.';
+  }
+
+  @override
+  String removalMesaUnida(Object p1) {
+    return 'La mesa $p1 está unida a otras: sepárala antes de eliminarla.';
+  }
 }

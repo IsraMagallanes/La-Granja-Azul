@@ -25,7 +25,9 @@ class FirestoreUtensilRepository implements UtensilRepository {
       .snapshots()
       .map(
         (s) => [
-          for (final d in s.docs) ?Utensil.tryParse(d.id, d.data()),
+          for (final d in s.docs)
+            if (d.data()['eliminado'] != true)
+              ?Utensil.tryParse(d.id, d.data()),
         ]..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase())),
       );
 
