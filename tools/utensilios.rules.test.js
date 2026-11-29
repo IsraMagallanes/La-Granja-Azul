@@ -341,7 +341,9 @@ test('edición del catálogo: nombre, mínimo y activo, con auditoría nueva; no
     b.update(doc(d, 'utensilios/u2'), { nombre: 'Hackeado', ultimaAuditoriaId: 'a', actualizadoEn: now() });
     await assertFails(b.commit());
   }
-  for (const uid of [...ADMINS, 'w1']) await assertFails(deleteDoc(doc(db(uid), 'utensilios/u1')));
+  // Eliminar: Admin/Superadmin sí (sin movimientos, borrado físico); el Mesero, no.
+  await assertFails(deleteDoc(doc(db('w1'), 'utensilios/u1')));
+  await assertSucceeds(deleteDoc(doc(db('admin'), 'utensilios/u1')));
 });
 
 test('el costo se versiona: versión +1 con su documento inmutable, solo Admin', async () => {

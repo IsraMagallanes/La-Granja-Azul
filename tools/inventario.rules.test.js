@@ -110,7 +110,10 @@ test('edición del catálogo: nombre, mínimo y activo; nunca stock, unidad ni c
   await assertFails(updateDoc(doc(db('k'), 'insumos/i1'), { nombre: 'x', actualizadoEn: now() }));
   await assertFails(updateDoc(doc(db('k'), 'insumos/i1'), { stockMinimo: -5, actualizadoEn: now() }));
   for (const uid of NO_STOCK) await assertFails(updateDoc(doc(db(uid), 'insumos/i1'), { nombre: 'Hackeado', actualizadoEn: now() }));
-  for (const uid of [...STOCK, 'admin2']) await assertFails(deleteDoc(doc(db(uid), 'insumos/i1')));
+  // Eliminar: solo Admin/Superadmin; Cocina y el resto, no. Un insumo sin movimientos se borra de verdad.
+  for (const uid of ['k', ...NO_STOCK]) await assertFails(deleteDoc(doc(db(uid), 'insumos/i1')));
+  await assertSucceeds(deleteDoc(doc(db('admin'), 'insumos/i1')));
+  await assertSucceeds(deleteDoc(doc(db('super'), 'insumos/i2')));
 });
 
 test('un insumo antiguo con costoUnitario sigue editable, pero nadie puede cambiarlo ni reintroducirlo', async () => {
@@ -245,7 +248,9 @@ test('proveedores: solo Admin y Superadmin; alta, edición y desactivación; sin
   for (const uid of ['k', ...NO_STOCK]) await assertFails(setDoc(doc(db(uid), 'proveedores', 'bad'), supplier()));
   await assertSucceeds(setDoc(doc(db('admin'), 'proveedores/p1'), supplier({ creadoEn: (await getDoc(doc(db('admin'), 'proveedores/p1'))).data().creadoEn, activo: false })));
   await assertFails(setDoc(doc(db('k'), 'proveedores/p1'), supplier({ creadoEn: (await getDoc(doc(db('admin'), 'proveedores/p1'))).data().creadoEn })));
-  await assertFails(deleteDoc(doc(db('admin'), 'proveedores/p1')));
+  // Eliminar: Admin/Superadmin sí (la app comprueba sus compras); Cocina y el resto, no.
+  for (const uid of ['k', ...NO_STOCK]) await assertFails(deleteDoc(doc(db(uid), 'proveedores/p1')));
+  await assertSucceeds(deleteDoc(doc(db('admin'), 'proveedores/p1')));
 });
 
 // ------------------------------------------------------------------- compras
@@ -447,7 +452,9 @@ test('recetas: solo administración escribe; Cocina las lee; de un plato existen
   }
   for (const uid of ['k', ...NO_STOCK]) await assertFails(setDoc(doc(db(uid), 'recetas/d1'), recipe(uid)));
   await assertSucceeds(getDocs(collection(db('k'), 'recetas')));
-  await assertFails(deleteDoc(doc(db('admin'), 'recetas/d1')));
+  // Eliminar la receta: Admin/Superadmin sí; Cocina y el resto, no.
+  for (const uid of ['k', ...NO_STOCK]) await assertFails(deleteDoc(doc(db(uid), 'recetas/d1')));
+  await assertSucceeds(deleteDoc(doc(db('admin'), 'recetas/d1')));
 });
 
 test('sin jornada abierta Cocina pierde los insumos; el admin no', async () => {

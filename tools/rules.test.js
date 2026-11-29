@@ -105,8 +105,9 @@ for (const uid of ['super', 'admin']) {
     await assertSucceeds(updateDoc(doc(db, 'categorias/nueva'), { nombre: 'Renombrada' }));
     await assertSucceeds(setDoc(doc(db, 'carta/nuevo'), { ...dish, categoriaId: 'nueva' }));
     await assertSucceeds(updateDoc(doc(db, 'carta/nuevo'), { precio: 30, disponible: false }));
-    await assertFails(deleteDoc(doc(db, 'categorias/nueva')));
+    // El plato solo se elimina de forma lógica (nunca un delete); la categoría sí se puede borrar.
     await assertFails(deleteDoc(doc(db, 'carta/nuevo')));
+    await assertSucceeds(deleteDoc(doc(db, 'categorias/nueva')));
   });
 }
 test('categorías públicas y escrituras restringidas incluso con datos válidos', async () => {
@@ -136,7 +137,6 @@ test('desactivar conserva referencias y permite reactivar sin huérfanos', async
   await assertSucceeds(updateDoc(doc(db, 'categorias/aves'), { activo: false }));
   await assertSucceeds(getDoc(doc(anon(), 'carta/plato1')));
   await assertSucceeds(updateDoc(doc(db, 'carta/plato1'), { precio: 28 }));
-  await assertFails(deleteDoc(doc(db, 'categorias/aves')));
   await assertSucceeds(updateDoc(doc(db, 'categorias/aves'), { activo: true }));
 });
 

@@ -75,7 +75,9 @@ test('admin y super crean y editan mesas; número único y capacidad válida',as
   for(const patch of [{capacidad:0},{capacidad:51},{capacidad:2.5},{numero:'2'},{extra:1}])
     await assertFails(updateDoc(doc(db('admin'),'mesas/1'),patch));
   await assertFails(setDoc(doc(db('admin'),'mesas/01'),{numero:'01',capacidad:4,activo:true,pedidoActivo:null}));
-  await assertFails(deleteDoc(doc(db('super'),'mesas/1')));
+  // Eliminar una mesa libre: Admin/Superadmin sí; mesero y cajero, no.
+  for(const uid of ['w1','cash']) await assertFails(deleteDoc(doc(db(uid),'mesas/1')));
+  await assertSucceeds(deleteDoc(doc(db('super'),'mesas/1')));
 });
 test('dos meseros simultáneos: solo un pedido adquiere la mesa',async()=>{
   // Abrir pedidos no ocupa la mesa: ambos pueden abrir el suyo...
