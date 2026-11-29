@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+
+import '../../../core/widgets/paged_items.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/error/error_mapper.dart';
@@ -49,8 +52,9 @@ class RestrictionsScreen extends ConsumerWidget {
             : ListView(
                 padding: const EdgeInsets.only(bottom: 88),
                 children: [
-                  for (final r in list)
-                    ListTile(
+                  PagedItems(
+                    items: list,
+                    itemBuilder: (context, r) => ListTile(
                       leading: Icon(
                         r.activa ? Icons.block : Icons.check_circle_outline,
                       ),
@@ -63,6 +67,7 @@ class RestrictionsScreen extends ConsumerWidget {
                       ),
                       onTap: () => _detail(context, ref, actor, r),
                     ),
+                  ),
                 ],
               ),
       ),

@@ -341,7 +341,8 @@ service cloud.firestore {
       allow create: if (isAdmin()
           || (roleIs(['mesero']) && onShift()
             && request.resource.data.get('accion', '') in ['colaborar_pedido', 'unir_mesas', 'separar_mesas'])
-          || (roleIs(['cajero']) && onShift() && request.resource.data.get('accion', '') == 'separar_mesas'))
+          || (roleIs(['cajero']) && onShift()
+            && request.resource.data.get('accion', '') in ['separar_mesas', 'registrar_propina']))
         && request.resource.data.keys().hasOnly(
           ['accion', 'actorUid', 'actorNombre', 'objetivo', 'campos', 'creadoEn'])
         && request.resource.data.actorUid == request.auth.uid
@@ -1306,6 +1307,15 @@ service cloud.firestore {
             && validText(c.direccionFiscal, 200) && c.direccionFiscal.size() >= 5));
     }
 
+    // Propinas por método guardadas al cerrar la caja (la de efectivo ya está en el
+    // esperado). No son ventas: no entran en ventasEfectivo ni en ventasOtros.
+    function validTipTotals(p) {
+      return p is map
+        && p.keys().hasOnly(['efectivo', 'yape', 'plin'])
+        && p.keys().hasAll(['efectivo', 'yape', 'plin'])
+        && isMoney(p.efectivo, 1000000000) && isMoney(p.yape, 1000000000) && isMoney(p.plin, 1000000000);
+    }
+
     function validPayment(id, d) {
       return d.keys().hasOnly(['pedidoId', 'mesaId', 'cajaId', 'total', 'metodo', 'recibido', 'vuelto',
           'cobradoPor', 'cobradoPorNombre', 'creadoEn', 'desglose', 'comprobante'])
@@ -1367,7 +1377,7 @@ service cloud.firestore {
         && request.resource.data.estado == 'cerrada'
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['estado', 'cerradaPor', 'cerradaPorNombre',
           'cerradaEn', 'esperadoEfectivo', 'montoContado', 'diferencia', 'ventasEfectivo', 'ventasOtros', 'ingresos',
-          'egresos', 'cantidadVentas', 'notasCierre'])
+          'egresos', 'cantidadVentas', 'notasCierre', 'propinas'])
         && request.resource.data.keys().hasAll(['cerradaPor', 'cerradaPorNombre', 'cerradaEn', 'esperadoEfectivo',
           'montoContado', 'diferencia', 'ventasEfectivo', 'ventasOtros', 'ingresos', 'egresos', 'cantidadVentas', 'notasCierre'])
         && request.resource.data.esperadoEfectivo is int
@@ -1376,6 +1386,7 @@ service cloud.firestore {
         && isMoney(request.resource.data.ventasEfectivo, 1000000000) && isMoney(request.resource.data.ventasOtros, 1000000000)
         && isMoney(request.resource.data.ingresos, 1000000000) && isMoney(request.resource.data.egresos, 1000000000)
         && isMoney(request.resource.data.cantidadVentas, 100000)
+        && (!request.resource.data.keys().hasAny(['propinas']) || validTipTotals(request.resource.data.propinas))
         && request.resource.data.notasCierre is string && request.resource.data.notasCierre.size() <= 200
         && (request.resource.data.diferencia == 0 || request.resource.data.notasCierre.trim().size() >= 3)
         && request.resource.data.cerradaPor == request.auth.uid
@@ -1398,6 +1409,49 @@ service cloud.firestore {
       allow update: if false;
       allow delete: if canCash() && getAfter(docPath('cajas', resource.data.cajaId)).data.estado == 'cerrada';
     }
+    // Propinas. NO son venta: no suman en el pago, el comprobante ni el total del pedido.
+    // `propinas/{pedido}` (un solo registro por pedido) se crea SOLO en el mismo lote que
+    // el pago, con su auditoría, por quien cobra. Editar (monto y método) y eliminar
+    // (lógico, el historial se conserva) es solo de Admin/Superadmin y exige auditoría.
+    function validTipCore(id, d) {
+      return d.pedidoId == id && d.mesaId is string && d.cajaId is string
+        && isMoney(d.monto, 10000000) && d.monto >= 1
+        && d.metodo in ['efectivo', 'yape', 'plin']
+        && d.meseroId is string && d.meseroNombre is string && d.meseroNombre.size() <= 120
+        && d.cobradoPor is string && d.cobradoPorNombre is string;
+    }
+    function validTipCreate(id, d) {
+      let order = get(docPath('pedidos', id)).data;
+      return d.keys().hasOnly(['pedidoId', 'mesaId', 'cajaId', 'monto', 'metodo', 'meseroId', 'meseroNombre',
+          'cobradoPor', 'cobradoPorNombre', 'auditoriaId', 'creadoEn'])
+        && d.keys().hasAll(['pedidoId', 'mesaId', 'cajaId', 'monto', 'metodo', 'meseroId', 'meseroNombre',
+          'cobradoPor', 'cobradoPorNombre', 'auditoriaId', 'creadoEn'])
+        && validTipCore(id, d)
+        && d.mesaId == order.mesaId && d.meseroId == order.meseroId && d.meseroNombre == order.meseroNombre
+        && d.cobradoPor == request.auth.uid
+        && d.cobradoPorNombre == get(profilePath()).data.nombre
+        && d.creadoEn == request.time
+        && auditEntry(d.auditoriaId, id, 'registrar_propina');
+    }
+    function validTipEdit(id, before, after) {
+      return isAdmin() && before.get('eliminado', false) == false
+        && after.diff(before).affectedKeys().hasOnly(['monto', 'metodo', 'auditoriaId', 'editadoPor', 'editadoEn'])
+        && validTipCore(id, after)
+        && after.editadoPor == request.auth.uid && after.editadoEn == request.time
+        && auditEntry(after.auditoriaId, id, 'editar_propina');
+    }
+    match /propinas/{id} {
+      allow read: if canCash();
+      allow create: if canCash() && validTipCreate(id, request.resource.data)
+        && boxOpen() && activeBox().cajaId == request.resource.data.cajaId
+        && !exists(docPath('pagos', id)) && existsAfter(docPath('pagos', id))
+        && getAfter(docPath('pagos', id)).data.cajaId == request.resource.data.cajaId
+        && getAfter(docPath('pagos', id)).data.cobradoPor == request.auth.uid;
+      allow update: if validTipEdit(id, resource.data, request.resource.data)
+        || softDelete(id, resource.data, request.resource.data);
+      allow delete: if false;
+    }
+
     match /movimientosCaja/{id} {
       allow read: if canCash();
       allow create: if canCash()

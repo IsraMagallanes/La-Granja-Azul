@@ -1,6 +1,7 @@
 import '../../users/models/app_user.dart';
 import '../../../core/l10n/current_l10n.dart';
 import 'receipt_request.dart';
+import 'tip.dart';
 
 /// Todos los montos de Caja son enteros en centavos de sol (sin errores de
 /// redondeo binario). La interfaz los muestra con `soles()`.
@@ -178,6 +179,7 @@ class CashBox {
     this.income,
     this.expenses,
     this.salesCount,
+    this.tips = const {},
     this.closeNotes = '',
   });
   final String id;
@@ -196,7 +198,12 @@ class CashBox {
   final int? income;
   final int? expenses;
   final int? salesCount;
+
+  /// Propinas de la caja por método (solo las cajas cerradas con propinas).
+  final Map<PaymentMethod, int> tips;
   final String closeNotes;
+
+  int get tipsTotal => tips.values.fold(0, (a, b) => a + b);
 
   factory CashBox.fromMap(String id, Map<String, dynamic> d) => CashBox(
     id: id,
@@ -215,13 +222,19 @@ class CashBox {
     income: d['ingresos'] as int?,
     expenses: d['egresos'] as int?,
     salesCount: d['cantidadVentas'] as int?,
+    tips: {
+      if (d['propinas'] is Map)
+        for (final e in (d['propinas'] as Map).entries)
+          PaymentMethod.values.byName(e.key as String): e.value as int,
+    },
     closeNotes: (d['notasCierre'] as String?) ?? '',
   );
 }
 
-/// Totales de una caja a partir de sus pagos y movimientos. El efectivo
-/// esperado es lo que debería haber en el cajón: fondo inicial + ventas en
-/// efectivo (ya sin vuelto) + ingresos − egresos.
+/// Totales de una caja a partir de sus pagos, propinas y movimientos. El
+/// efectivo esperado es lo que debería haber en el cajón: fondo inicial + ventas
+/// en efectivo (ya sin vuelto) + propinas en efectivo + ingresos − egresos. Las
+/// propinas NO son ventas: no suman a [totalSales] ni a [salesCount].
 class CashSummary {
   const CashSummary({
     required this.initial,
@@ -233,6 +246,12 @@ class CashSummary {
     required this.byMethod,
     this.mixedCount = 0,
     this.countByMethod = const {},
+    this.tipsByMethod = const {
+      PaymentMethod.efectivo: 0,
+      PaymentMethod.yape: 0,
+      PaymentMethod.plin: 0,
+    },
+    this.tipsCount = 0,
   });
 
   final int initial;
@@ -250,14 +269,30 @@ class CashSummary {
   final int mixedCount;
   final Map<PaymentMethod, int> countByMethod;
 
+  /// Propinas por método (efectivo, Yape y Plin) y cuántas fueron.
+  final Map<PaymentMethod, int> tipsByMethod;
+  final int tipsCount;
+
   int get totalSales => cashSales + otherSales;
-  int get expectedCash => initial + cashSales + income - expenses;
+  int get cashTips => tipsByMethod[PaymentMethod.efectivo] ?? 0;
+
+  /// Propinas que no pasan por el cajón (Yape y Plin).
+  int get otherTips => tipsTotal - cashTips;
+  int get tipsTotal => tipsByMethod.values.fold(0, (a, b) => a + b);
+  int get expectedCash => initial + cashSales + cashTips + income - expenses;
 
   factory CashSummary.from({
     required int initial,
     required Iterable<Payment> payments,
     required Iterable<CashMovement> movements,
+    Iterable<Tip> tips = const [],
   }) {
+    final tipsByMethod = {for (final m in TipValidation.methods) m: 0};
+    var tipsCount = 0;
+    for (final t in tips) {
+      tipsByMethod[t.method] = (tipsByMethod[t.method] ?? 0) + t.amount;
+      tipsCount++;
+    }
     final byMethod = {for (final m in PaymentMethod.values) m: 0};
     final counts = {for (final m in PaymentMethod.values) m: 0};
     var count = 0;
@@ -284,6 +319,8 @@ class CashSummary {
       byMethod: byMethod,
       mixedCount: mixed,
       countByMethod: counts,
+      tipsByMethod: tipsByMethod,
+      tipsCount: tipsCount,
     );
   }
 }

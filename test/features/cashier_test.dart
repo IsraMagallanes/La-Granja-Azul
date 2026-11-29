@@ -11,6 +11,7 @@ import 'package:granja_azul/features/cashier/models/cash_models.dart';
 import 'package:granja_azul/core/validators/peru_ids.dart';
 import 'package:granja_azul/features/cashier/models/payment_plan.dart';
 import 'package:granja_azul/features/cashier/models/receipt_request.dart';
+import 'package:granja_azul/features/cashier/models/tip.dart';
 import 'package:granja_azul/features/cashier/repositories/cash_repository.dart';
 import 'package:granja_azul/features/cashier/services/cash_service.dart';
 import 'package:granja_azul/features/orders/models/order_item.dart';
@@ -53,6 +54,7 @@ class FakeCashRepository implements CashRepository {
       'desglose': plan.lines,
       'vuelto': plan.change,
       'comprobante': receipt,
+      'propina': plan.tip,
       'por': actorUid,
     };
     orderState[orderId] = 'pagado';
@@ -88,6 +90,9 @@ class FakeCashRepository implements CashRepository {
       Stream.value(const []);
   @override
   Stream<List<CashMovement>> watchMovements(String boxId) =>
+      Stream.value(const []);
+  @override
+  Stream<List<Tip>> watchTips({String? boxId, DateTime? since}) =>
       Stream.value(const []);
 }
 
@@ -936,6 +941,318 @@ void main() {
       expect(request.type, ReceiptType.factura);
       expect(request.status, ReceiptStatus.pendienteEmision);
       expect(request.document, '20123456786');
+      await tester.pumpWidget(const SizedBox());
+    });
+  });
+
+  group('propina', () {
+    const cashLines = {PaymentMethod.efectivo: 5100};
+
+    test('el vuelto se calcula sobre consumo + propina en efectivo', () {
+      const tip = TipDraft(amount: 500, method: PaymentMethod.efectivo);
+      final plan = PaymentPlan(
+        total: 5100,
+        lines: cashLines,
+        cashReceived: 6000,
+        tip: tip,
+      );
+      expect(plan.cashDue, 5600);
+      expect(plan.change, 400);
+      expect(plan.totalWithTip, 5600);
+      expect(plan.total, 5100); // la propina no es venta
+      expect(plan.error, isNull);
+      // lo recibido aplicado a la venta sigue cuadrando con el pago
+      expect(plan.receivedTotal, 5100 + 400);
+    });
+
+    test('efectivo que no alcanza para consumo + propina no se cobra', () {
+      final plan = PaymentPlan(
+        total: 5100,
+        lines: cashLines,
+        cashReceived: 5500,
+        tip: const TipDraft(amount: 500, method: PaymentMethod.efectivo),
+      );
+      expect(plan.error, isNotNull);
+    });
+
+    test('propina por Yape o Plin no altera el efectivo ni el vuelto', () {
+      for (final m in [PaymentMethod.yape, PaymentMethod.plin]) {
+        final plan = PaymentPlan(
+          total: 5100,
+          lines: cashLines,
+          cashReceived: 6000,
+          tip: TipDraft(amount: 500, method: m),
+        );
+        expect(plan.cashDue, 5100);
+        expect(plan.change, 900);
+        expect(plan.totalWithTip, 5600);
+      }
+    });
+
+    test(
+      'venta sin efectivo con propina en efectivo: vuelto solo de la propina',
+      () {
+        final plan = PaymentPlan(
+          total: 5100,
+          lines: const {PaymentMethod.tarjeta: 5100},
+          cashReceived: 1000,
+          tip: const TipDraft(amount: 500, method: PaymentMethod.efectivo),
+        );
+        expect(plan.error, isNull);
+        expect(plan.change, 500);
+        expect(plan.saleChange, 0); // el pago de tarjeta no lleva vuelto
+        expect(plan.receivedTotal, 5100);
+      },
+    );
+
+    test('propina inválida o con método no permitido se rechaza', () {
+      for (final tip in [
+        const TipDraft(amount: 0, method: PaymentMethod.efectivo),
+        const TipDraft(amount: -5, method: PaymentMethod.yape),
+        const TipDraft(amount: 10000001, method: PaymentMethod.plin),
+        const TipDraft(amount: 500, method: PaymentMethod.tarjeta),
+      ]) {
+        expect(
+          PaymentPlan(total: 5100, lines: cashLines, tip: tip).error,
+          isNotNull,
+          reason: '${tip.amount} ${tip.method}',
+        );
+      }
+      expect(TipValidation.methods, [
+        PaymentMethod.efectivo,
+        PaymentMethod.yape,
+        PaymentMethod.plin,
+      ]);
+    });
+
+    test(
+      'el servicio cobra con propina y la guarda aparte del total',
+      () async {
+        await service.charge(
+          order: order(),
+          box: box,
+          planFor: (t) => PaymentPlan(
+            total: t,
+            lines: {PaymentMethod.yape: t},
+            tip: const TipDraft(amount: 700, method: PaymentMethod.plin),
+          ),
+          actorUid: 'cash',
+        );
+        expect(cash.payments['o1']!['total'], 5100);
+        final tip = cash.payments['o1']!['propina']! as TipDraft;
+        expect(tip.amount, 700);
+        expect(tip.method, PaymentMethod.plin);
+      },
+    );
+
+    test('el servicio no cobra si la propina es inválida', () async {
+      await expectLater(
+        service.charge(
+          order: order(),
+          box: box,
+          planFor: (t) => PaymentPlan(
+            total: t,
+            lines: {PaymentMethod.yape: t},
+            tip: const TipDraft(amount: 0, method: PaymentMethod.yape),
+          ),
+          actorUid: 'cash',
+        ),
+        throwsA(isA<AppFailure>()),
+      );
+      expect(cash.chargeCalls, 0);
+    });
+
+    Tip tip(PaymentMethod m, int amount) => Tip(
+      orderId: 'o$amount',
+      tableId: '1',
+      boxId: 'c1',
+      amount: amount,
+      method: m,
+      waiterId: 'w1',
+      waiterName: 'Ana',
+      byName: 'Caja',
+    );
+
+    test(
+      'el cierre: la propina en efectivo suma al esperado, las demás no',
+      () {
+        final summary = CashSummary.from(
+          initial: 10000,
+          payments: [pay(PaymentMethod.efectivo, 5100)],
+          movements: const [],
+          tips: [
+            tip(PaymentMethod.efectivo, 500),
+            tip(PaymentMethod.efectivo, 200),
+            tip(PaymentMethod.yape, 300),
+            tip(PaymentMethod.plin, 100),
+          ],
+        );
+        expect(summary.cashSales, 5100);
+        expect(summary.cashTips, 700);
+        expect(summary.otherTips, 400);
+        expect(summary.tipsTotal, 1100);
+        expect(summary.tipsCount, 4);
+        expect(summary.tipsByMethod[PaymentMethod.yape], 300);
+        expect(summary.expectedCash, 10000 + 5100 + 700);
+        // las propinas no son venta
+        expect(summary.totalSales, 5100);
+        expect(summary.salesCount, 1);
+        expect(summary.otherSales, 0);
+      },
+    );
+
+    test('sin propinas el esperado es el de siempre', () {
+      final summary = CashSummary.from(
+        initial: 10000,
+        payments: [pay(PaymentMethod.efectivo, 5100)],
+        movements: const [],
+      );
+      expect(summary.expectedCash, 15100);
+      expect(summary.tipsTotal, 0);
+    });
+
+    test('Tip.fromMap lee mesero y cajero; las eliminadas se reconocen', () {
+      final t = Tip.fromMap('o1', {
+        'mesaId': '3',
+        'cajaId': 'c1',
+        'monto': 500,
+        'metodo': 'plin',
+        'meseroId': 'w1',
+        'meseroNombre': 'Ana',
+        'cobradoPorNombre': 'Caja',
+      });
+      expect(t.method, PaymentMethod.plin);
+      expect(t.waiterName, 'Ana');
+      expect(t.byName, 'Caja');
+      expect(Tip.isDeleted({'eliminado': true}), isTrue);
+      expect(Tip.isDeleted({'monto': 1}), isFalse);
+    });
+
+    Future<void> openCharge(WidgetTester tester) async {
+      tester.view.physicalSize = const Size(1300, 1400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      cash.openStream = () => Stream.value(box);
+      orders.orders.add([order()]);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            orderRepositoryProvider.overrideWithValue(orders),
+            cashRepositoryProvider.overrideWithValue(cash),
+            sessionProvider.overrideWith(
+              (ref) => Stream.value(
+                Authenticated(buildUser(uid: 'cash', role: UserRole.cajero)),
+              ),
+            ),
+          ],
+          child: const MaterialApp(home: Scaffold(body: CashierScreen())),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Cobrar'));
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> confirm(WidgetTester tester) async {
+      await tester.tap(find.text('Confirmar cobro'));
+      await tester.pumpAndSettle();
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('apagada por defecto; al activarla pide monto y método', (
+      tester,
+    ) async {
+      await openCharge(tester);
+      final switchTile = tester.widget<SwitchListTile>(
+        find.byKey(const ValueKey('tip-switch')),
+      );
+      expect(switchTile.value, isFalse);
+      expect(find.byKey(const ValueKey('tip-amount')), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('tip-switch')));
+      await tester.pumpAndSettle();
+      expect(find.text('Monto de propina (S/)'), findsOneWidget);
+      for (final m in ['efectivo', 'yape', 'plin']) {
+        expect(find.byKey(ValueKey('tip-method-$m')), findsOneWidget);
+      }
+      expect(find.byKey(const ValueKey('tip-method-tarjeta')), findsNothing);
+      expect(find.byKey(const ValueKey('tip-method-mixto')), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('resumen y vuelto sobre consumo + propina en efectivo', (
+      tester,
+    ) async {
+      await openCharge(tester);
+      await tester.tap(find.byKey(const ValueKey('tip-switch')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const ValueKey('tip-amount')), '5');
+      await tester.enterText(find.byType(TextField).first, '60');
+      await tester.pump();
+      expect(find.text('Total consumo'), findsOneWidget);
+      expect(find.text('Propina'), findsOneWidget);
+      expect(find.text('Total a recibir'), findsOneWidget);
+      expect(find.text('S/ 56.00'), findsOneWidget);
+      expect(find.text('Vuelto: S/ 4.00'), findsOneWidget);
+      await confirm(tester);
+      expect(cash.payments['o1']!['total'], 5100);
+      final tip = cash.payments['o1']!['propina']! as TipDraft;
+      expect(tip.amount, 500);
+      expect(tip.method, PaymentMethod.efectivo);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('monto en cero o con más de 2 decimales bloquea el cobro', (
+      tester,
+    ) async {
+      await openCharge(tester);
+      await tester.tap(find.byKey(const ValueKey('tip-switch')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).first, '60');
+      FilledButton button() => tester.widget<FilledButton>(
+        find.widgetWithText(FilledButton, 'Confirmar cobro'),
+      );
+      for (final bad in ['', '0', '5.123', 'abc']) {
+        await tester.enterText(find.byKey(const ValueKey('tip-amount')), bad);
+        await tester.pump();
+        expect(button().onPressed, isNull, reason: bad);
+      }
+      await tester.enterText(find.byKey(const ValueKey('tip-amount')), '2.50');
+      await tester.pump();
+      expect(button().onPressed, isNotNull);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('propina por Yape con venta en tarjeta: no pide efectivo', (
+      tester,
+    ) async {
+      await openCharge(tester);
+      await tester.tap(find.widgetWithText(ChoiceChip, 'Tarjeta'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('tip-switch')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('tip-method-yape')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const ValueKey('tip-amount')), '3');
+      await tester.pump();
+      expect(find.byKey(const ValueKey('tip-cash-received')), findsNothing);
+      await confirm(tester);
+      final tip = cash.payments['o1']!['propina']! as TipDraft;
+      expect((tip.amount, tip.method), (300, PaymentMethod.yape));
+      expect(cash.payments['o1']!['desglose'], {PaymentMethod.tarjeta: 5100});
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('sin activar la propina el cobro no la incluye', (
+      tester,
+    ) async {
+      await openCharge(tester);
+      await tester.enterText(find.byType(TextField).first, '60');
+      await tester.pump();
+      await confirm(tester);
+      expect(cash.payments['o1']!['propina'], isNull);
       await tester.pumpWidget(const SizedBox());
     });
   });

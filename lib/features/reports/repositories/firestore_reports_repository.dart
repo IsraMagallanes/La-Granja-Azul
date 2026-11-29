@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../../../core/config/firestore_paths.dart';
 import '../../cashier/models/cash_models.dart';
+import '../../cashier/models/tip.dart';
 import '../../inventory/models/inventory_models.dart';
 import '../../orders/models/order_item.dart';
 import 'reports_repository.dart';
@@ -24,6 +25,15 @@ class FirestoreReportsRepository implements ReportsRepository {
   Future<List<Payment>> payments(DateTime from, DateTime to) async {
     final s = await _range(FirestorePaths.pagos, 'creadoEn', from, to).get();
     return [for (final d in s.docs) Payment.fromMap(d.id, d.data())];
+  }
+
+  @override
+  Future<List<Tip>> tips(DateTime from, DateTime to) async {
+    final s = await _range(FirestorePaths.propinas, 'creadoEn', from, to).get();
+    return [
+      for (final d in s.docs)
+        if (!Tip.isDeleted(d.data())) Tip.fromMap(d.id, d.data()),
+    ];
   }
 
   @override

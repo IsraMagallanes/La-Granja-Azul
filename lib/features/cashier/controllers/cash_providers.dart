@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/time/lima_time.dart';
 import '../../orders/controllers/order_providers.dart';
 import '../models/cash_models.dart';
+import '../models/tip.dart';
 import '../repositories/cash_repository.dart';
 import '../services/cash_service.dart';
 
@@ -36,6 +37,11 @@ final boxMovementsProvider = StreamProvider.autoDispose
       (ref, boxId) => ref.watch(cashRepositoryProvider).watchMovements(boxId),
       retry: (_, _) => null,
     );
+
+final boxTipsProvider = StreamProvider.autoDispose.family<List<Tip>, String>(
+  (ref, boxId) => ref.watch(cashRepositoryProvider).watchTips(boxId: boxId),
+  retry: (_, _) => null,
+);
 
 /// Ventas desde las 00:00 de hoy (hora de Lima).
 final todayPaymentsProvider = StreamProvider.autoDispose<List<Payment>>(

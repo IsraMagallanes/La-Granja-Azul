@@ -8,6 +8,7 @@ import '../../auth/controllers/auth_providers.dart';
 import '../../auth/models/session_state.dart';
 import '../controllers/cash_providers.dart';
 import '../models/cash_models.dart';
+import '../models/tip.dart';
 import '../services/cash_service.dart';
 import '../../../core/widgets/app_dialog.dart';
 import '../../../core/widgets/form_kit.dart';
@@ -124,10 +125,12 @@ class CloseBoxDialog extends ConsumerStatefulWidget {
     required this.box,
     required this.payments,
     required this.movements,
+    this.tips = const [],
   });
   final CashBox box;
   final List<Payment> payments;
   final List<CashMovement> movements;
+  final List<Tip> tips;
   @override
   ConsumerState<CloseBoxDialog> createState() => _CloseBoxDialogState();
 }
@@ -165,6 +168,7 @@ class _CloseBoxDialogState extends ConsumerState<CloseBoxDialog> {
             countedCents: counted,
             payments: widget.payments,
             movements: widget.movements,
+            tips: widget.tips,
             notes: _notes.text,
             actorUid: session.user.uid,
           );
@@ -182,6 +186,7 @@ class _CloseBoxDialogState extends ConsumerState<CloseBoxDialog> {
       initial: widget.box.initial,
       payments: widget.payments,
       movements: widget.movements,
+      tips: widget.tips,
     );
     final counted = Money.parse(_counted.text);
     final difference = counted == null ? null : counted - summary.expectedCash;
@@ -212,6 +217,10 @@ class _CloseBoxDialogState extends ConsumerState<CloseBoxDialog> {
               children: [
                 line(context.l10n.cashierOpeningFloat, summary.initial),
                 line(context.l10n.cashierCashSales, summary.cashSales),
+                line(
+                  context.l10n.cashierPropinasEn(PaymentMethod.efectivo.label),
+                  summary.cashTips,
+                ),
                 line(context.l10n.cashierIncome, summary.income),
                 line(context.l10n.cashierExpenses, -summary.expenses),
                 const Divider(),
@@ -226,6 +235,19 @@ class _CloseBoxDialogState extends ConsumerState<CloseBoxDialog> {
                     context.money(summary.otherSales),
                     summary.salesCount,
                   ),
+                  style: const TextStyle(fontSize: 12),
+                ),
+                const SizedBox(height: 8),
+                // Propinas por método: no son ventas. La de efectivo ya está en
+                // el esperado; Yape y Plin no pasan por el cajón.
+                for (final m in TipValidation.methods)
+                  if (!m.isCash)
+                    line(
+                      context.l10n.cashierPropinasEn(m.label),
+                      summary.tipsByMethod[m] ?? 0,
+                    ),
+                Text(
+                  context.l10n.cashierPropinasCierreNota,
                   style: const TextStyle(fontSize: 12),
                 ),
                 TextField(

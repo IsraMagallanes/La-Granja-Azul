@@ -5,6 +5,7 @@ import '../../orders/repositories/order_repository.dart';
 import '../models/cash_models.dart';
 import '../models/payment_plan.dart';
 import '../models/receipt_request.dart';
+import '../models/tip.dart';
 import '../repositories/cash_repository.dart';
 import '../../../core/l10n/current_l10n.dart';
 
@@ -124,6 +125,7 @@ class CashService {
     required int countedCents,
     required List<Payment> payments,
     required List<CashMovement> movements,
+    List<Tip> tips = const [],
     required String notes,
     required String actorUid,
   }) async {
@@ -134,6 +136,7 @@ class CashService {
       initial: box.initial,
       payments: payments,
       movements: movements,
+      tips: tips,
     );
     final difference = countedCents - summary.expectedCash;
     final error = CashValidation.notes(notes);

@@ -2,10 +2,12 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../../../core/config/firestore_paths.dart';
 import '../../../core/error/app_failure.dart';
+import '../../audit/models/audit_entry.dart';
 import '../../tables/repositories/group_dissolution.dart';
 import '../models/cash_models.dart';
 import '../models/payment_plan.dart';
 import '../models/receipt_request.dart';
+import '../models/tip.dart';
 import 'cash_repository.dart';
 import '../../../core/l10n/current_l10n.dart';
 
@@ -57,6 +59,24 @@ class FirestoreCashRepository implements CashRepository {
         ..sort(
           (a, b) => (b.at ?? DateTime(1970)).compareTo(a.at ?? DateTime(1970)),
         ),
+    );
+  }
+
+  @override
+  Stream<List<Tip>> watchTips({String? boxId, DateTime? since}) {
+    Query<Map<String, dynamic>> query = _db.collection(FirestorePaths.propinas);
+    if (boxId != null) query = query.where('cajaId', isEqualTo: boxId);
+    if (since != null) {
+      query = query.where(
+        'creadoEn',
+        isGreaterThanOrEqualTo: Timestamp.fromDate(since),
+      );
+    }
+    return query.snapshots().map(
+      (s) => [
+        for (final d in s.docs)
+          if (!Tip.isDeleted(d.data())) Tip.fromMap(d.id, d.data()),
+      ],
     );
   }
 
@@ -174,12 +194,39 @@ class FirestoreCashRepository implements CashRepository {
       'metodo': plan.single?.name ?? 'mixto',
       'desglose': {for (final e in plan.lines.entries) e.key.name: e.value},
       'recibido': plan.receivedTotal,
-      'vuelto': plan.change,
+      'vuelto': plan.saleChange,
       if (receipt != null) 'comprobante': receipt.toMap(),
       'cobradoPor': actorUid,
       'cobradoPorNombre': name,
       'creadoEn': FieldValue.serverTimestamp(),
     });
+    final tip = plan.tip;
+    if (tip != null) {
+      // La propina no es venta: va en su propio documento (id = pedido), con su
+      // auditoría en el mismo lote. Mesero = quien atendió el pedido.
+      final auditRef = _db.collection(FirestorePaths.auditoria).doc();
+      tx.set(auditRef, {
+        'accion': AuditAction.registrarPropina,
+        'actorUid': actorUid,
+        'actorNombre': name,
+        'objetivo': orderId,
+        'campos': ['monto', 'metodo'],
+        'creadoEn': FieldValue.serverTimestamp(),
+      });
+      tx.set(_db.collection(FirestorePaths.propinas).doc(orderId), {
+        'pedidoId': orderId,
+        'mesaId': order['mesaId'],
+        'cajaId': lock['cajaId'],
+        'monto': tip.amount,
+        'metodo': tip.method.name,
+        'meseroId': order['meseroId'],
+        'meseroNombre': order['meseroNombre'],
+        'cobradoPor': actorUid,
+        'cobradoPorNombre': name,
+        'auditoriaId': auditRef.id,
+        'creadoEn': FieldValue.serverTimestamp(),
+      });
+    }
     tx.update(orderRef, {
       'estado': 'pagado',
       'revision': (order['revision'] as int) + 1,
@@ -215,6 +262,10 @@ class FirestoreCashRepository implements CashRepository {
       'diferencia': countedCents - expected,
       'ventasEfectivo': summary.cashSales,
       'ventasOtros': summary.otherSales,
+      // Propinas por método; la de efectivo ya está dentro de esperadoEfectivo.
+      'propinas': {
+        for (final m in TipValidation.methods) m.name: summary.tipsByMethod[m]!,
+      },
       'ingresos': summary.income,
       'egresos': summary.expenses,
       'cantidadVentas': summary.salesCount,

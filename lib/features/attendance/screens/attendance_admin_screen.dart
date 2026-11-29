@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+
+import '../../../core/widgets/paged_items.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/error/error_mapper.dart';
@@ -428,34 +431,45 @@ class _HistoryTabState extends ConsumerState<_HistoryTab> {
                     child: Text(context.l10n.attendanceSinRegistros),
                   );
                 }
-                return ListView.separated(
+                return ListView(
                   padding: const EdgeInsets.only(bottom: 88),
-                  itemCount: list.length,
-                  separatorBuilder: (_, _) => const Divider(height: 1),
-                  itemBuilder: (_, i) {
-                    final r = list[i];
-                    final member = byUid[r.uid];
-                    final late =
-                        schedules[member?.horarioId]?.lateMinutes(r.entrada) ??
-                        0;
-                    return ListTile(
-                      title: Text(member?.nombreCompleto ?? r.uid),
-                      subtitle: Text(
-                        '${LimaTime.formatDateTime(r.entrada)} → '
-                        '${r.salida == null ? 'en curso' : LimaTime.formatTime(r.salida!)}'
-                        '${late > 0 ? ' · $late min tarde' : ''}'
-                        '${r.regularizada ? '\n${r.origen.label}: ${r.motivo ?? ''}' : ''}',
-                      ),
-                      isThreeLine: r.regularizada,
-                      trailing: canRegularize && member != null
-                          ? IconButton(
-                              tooltip: context.l10n.attendanceRegularizar,
-                              icon: const Icon(Icons.edit),
-                              onPressed: () => _regularize(record: r),
-                            )
-                          : null,
-                    );
-                  },
+                  children: [
+                    PagedItems(
+                      items: list,
+                      resetKey: '$_from|$_to|$_uid|$_filter',
+                      itemBuilder: (context, r) {
+                        final member = byUid[r.uid];
+                        final late =
+                            schedules[member?.horarioId]?.lateMinutes(
+                              r.entrada,
+                            ) ??
+                            0;
+                        return Column(
+                          children: [
+                            const Divider(height: 1),
+                            ListTile(
+                              title: Text(member?.nombreCompleto ?? r.uid),
+                              subtitle: Text(
+                                '${LimaTime.formatDateTime(r.entrada)} → '
+                                '${r.salida == null ? 'en curso' : LimaTime.formatTime(r.salida!)}'
+                                '${late > 0 ? ' · $late min tarde' : ''}'
+                                '${r.regularizada ? '\n${r.origen.label}: ${r.motivo ?? ''}' : ''}',
+                              ),
+                              isThreeLine: r.regularizada,
+                              trailing: canRegularize && member != null
+                                  ? IconButton(
+                                      tooltip:
+                                          context.l10n.attendanceRegularizar,
+                                      icon: const Icon(Icons.edit),
+                                      onPressed: () => _regularize(record: r),
+                                    )
+                                  : null,
+                            ),
+                          ],
+                        );
+                      },
+                    ),
+                  ],
                 );
               },
             ),
@@ -512,8 +526,9 @@ class _SchedulesTab extends ConsumerWidget {
             : ListView(
                 padding: const EdgeInsets.only(bottom: 88),
                 children: [
-                  for (final s in items)
-                    ListTile(
+                  PagedItems(
+                    items: items,
+                    itemBuilder: (context, s) => ListTile(
                       title: Text(s.nombre),
                       subtitle: Text(
                         '${s.horaInicio}–${s.horaFin}${s.esNocturno ? ' (nocturno)' : ''}'
@@ -523,6 +538,7 @@ class _SchedulesTab extends ConsumerWidget {
                       trailing: const Icon(Icons.edit),
                       onTap: () => edit(s),
                     ),
+                  ),
                 ],
               ),
       ),
@@ -564,8 +580,9 @@ class _CorrectionsTab extends ConsumerWidget {
           ? Center(child: Text(context.l10n.attendanceSinSolicitudes))
           : ListView(
               children: [
-                for (final r in items)
-                  ListTile(
+                PagedItems(
+                  items: items,
+                  itemBuilder: (context, r) => ListTile(
                     title: Text(
                       '${names[r.uid] ?? r.uid} · ${r.fecha} · ${r.tipo}',
                     ),
@@ -589,6 +606,7 @@ class _CorrectionsTab extends ConsumerWidget {
                           )
                         : Chip(label: Text(r.estado.label)),
                   ),
+                ),
               ],
             ),
     );

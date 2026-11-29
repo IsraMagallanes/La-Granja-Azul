@@ -1,6 +1,7 @@
 import '../../../core/time/lima_time.dart';
 import '../../attendance/models/attendance_models.dart';
 import '../../cashier/models/cash_models.dart';
+import '../../cashier/models/tip.dart';
 import '../../inventory/models/inventory_models.dart';
 import '../../orders/models/order_item.dart';
 import '../../staff/models/staff_member.dart';
@@ -52,6 +53,69 @@ class CashierTotal {
   final int count;
 }
 
+class WaiterTips {
+  const WaiterTips(this.name, this.total, this.count);
+  final String name;
+  final int total;
+  final int count;
+}
+
+/// Propinas del periodo. NO son ventas: este resumen va aparte y nunca suma en
+/// el total vendido, el ticket promedio ni el desglose por método de pago.
+class TipsReport {
+  const TipsReport({
+    this.total = 0,
+    this.count = 0,
+    this.byMethod = const {},
+    this.countByMethod = const {},
+    this.byWaiter = const [],
+  });
+
+  final int total;
+  final int count;
+
+  /// Monto y operaciones por método: efectivo, Yape y Plin.
+  final Map<PaymentMethod, int> byMethod;
+  final Map<PaymentMethod, int> countByMethod;
+
+  /// Por mesero que atendió, de mayor a menor monto.
+  final List<WaiterTips> byWaiter;
+
+  factory TipsReport.build(Iterable<Tip> tips) {
+    final byMethod = {for (final m in TipValidation.methods) m: 0};
+    final counts = {for (final m in TipValidation.methods) m: 0};
+    final waiters = <String, List<Object>>{};
+    var total = 0;
+    var count = 0;
+    for (final t in tips) {
+      total += t.amount;
+      count++;
+      byMethod[t.method] = (byMethod[t.method] ?? 0) + t.amount;
+      counts[t.method] = (counts[t.method] ?? 0) + 1;
+      final w = waiters.putIfAbsent(
+        t.waiterId.isEmpty ? t.waiterName : t.waiterId,
+        () => [t.waiterName, 0, 0],
+      );
+      w[1] = (w[1] as int) + t.amount;
+      w[2] = (w[2] as int) + 1;
+    }
+    return TipsReport(
+      total: total,
+      count: count,
+      byMethod: byMethod,
+      countByMethod: counts,
+      byWaiter:
+          [
+            for (final w in waiters.values)
+              WaiterTips(w[0] as String, w[1] as int, w[2] as int),
+          ]..sort((a, b) {
+            final byTotal = b.total.compareTo(a.total);
+            return byTotal != 0 ? byTotal : a.name.compareTo(b.name);
+          }),
+    );
+  }
+}
+
 /// Ventas cobradas en un periodo, a partir de los pagos.
 class SalesReport {
   const SalesReport({
@@ -64,10 +128,14 @@ class SalesReport {
     this.countByMethod = const {},
     this.mixedPayments = const [],
     this.receiptRequests = const [],
+    this.tips = const TipsReport(),
   });
 
   final int total;
   final int count;
+
+  /// Propinas del periodo (aparte de las ventas).
+  final TipsReport tips;
 
   /// Importe por método. Un pago mixto se reparte entre los métodos que usó:
   /// la suma de los métodos siempre es [total] (no se cuenta dos veces).
@@ -110,6 +178,7 @@ class SalesReport {
     Iterable<Payment> payments, {
     required DateTime from,
     required DateTime to,
+    Iterable<Tip> tips = const [],
   }) {
     final byMethod = {for (final m in PaymentMethod.values) m: 0};
     final counts = {for (final m in PaymentMethod.values) m: 0};
@@ -164,6 +233,7 @@ class SalesReport {
           CashierTotal(e.key, e.value[0], e.value[1]),
       ]..sort((a, b) => b.total.compareTo(a.total)),
       byHour: hours,
+      tips: TipsReport.build(tips),
     );
   }
 }

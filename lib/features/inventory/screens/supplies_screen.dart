@@ -1,4 +1,5 @@
 import '../../../core/format/money.dart';
+import '../../../core/widgets/paged_items.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -111,7 +112,11 @@ class _SuppliesTabState extends ConsumerState<SuppliesTab> {
                 icon: Icons.inventory_2,
                 title: context.l10n.inventoryNoHayInsumosParaMostrar,
               ),
-            for (final s in shown) _SupplyCard(supply: s),
+            PagedItems(
+              items: shown,
+              resetKey: _onlyLow,
+              itemBuilder: (context, s) => _SupplyCard(supply: s),
+            ),
           ],
         ),
       );
@@ -276,8 +281,9 @@ class MovementsTab extends ConsumerWidget {
               icon: Icons.swap_vert,
               title: context.l10n.inventoryAunNoHayMovimientos,
             ),
-          for (final m in moves)
-            Card(
+          PagedItems(
+            items: moves,
+            itemBuilder: (context, m) => Card(
               child: ListTile(
                 leading: Icon(
                   m.delta > 0 ? Icons.south_west : Icons.north_east,
@@ -306,6 +312,7 @@ class MovementsTab extends ConsumerWidget {
                 ),
               ),
             ),
+          ),
         ],
       ),
     ),

@@ -5,6 +5,7 @@ import 'package:granja_azul/core/time/lima_time.dart';
 import 'package:granja_azul/features/attendance/models/attendance_models.dart';
 import 'package:granja_azul/features/cashier/models/cash_models.dart';
 import 'package:granja_azul/features/cashier/models/receipt_request.dart';
+import 'package:granja_azul/features/cashier/models/tip.dart';
 import 'package:granja_azul/features/inventory/controllers/inventory_providers.dart';
 import 'package:granja_azul/features/inventory/models/inventory_models.dart';
 import 'package:granja_azul/features/orders/models/order_item.dart';
@@ -40,7 +41,32 @@ Payment pay(
   at: at ?? now,
 );
 
+Tip tipOf(
+  String id,
+  int amount, {
+  PaymentMethod method = PaymentMethod.efectivo,
+  String waiterId = 'w1',
+  String waiter = 'Ana',
+  DateTime? at,
+}) => Tip(
+  orderId: id,
+  tableId: '1',
+  boxId: 'c1',
+  amount: amount,
+  method: method,
+  waiterId: waiterId,
+  waiterName: waiter,
+  byName: 'Caja Ana',
+  at: at ?? now,
+);
+
 class FakeReportsRepository implements ReportsRepository {
+  List<Tip> tipList = [];
+  @override
+  Future<List<Tip>> tips(DateTime from, DateTime to) async => [
+    for (final t in tipList)
+      if (!t.at!.isBefore(from) && t.at!.isBefore(to)) t,
+  ];
   List<Payment> paymentList = [];
   List<OrderItem> itemList = [];
   List<String> itemsAskedFor = [];
@@ -97,6 +123,58 @@ void main() {
         ReportPeriod.today.range(late).from,
         LimaTime.instant(2026, 11, 19),
       );
+    });
+  });
+
+  group('propinas', () {
+    test('se resumen aparte: total, método y mesero de mayor a menor', () {
+      final r = ReportPeriod.today.range(now);
+      final sales = SalesReport.build(
+        [pay('a', 5100), pay('b', 3000, method: PaymentMethod.yape)],
+        from: r.from,
+        to: r.to,
+        tips: [
+          tipOf('a', 500),
+          tipOf(
+            'b',
+            300,
+            method: PaymentMethod.yape,
+            waiterId: 'w2',
+            waiter: 'Luis',
+          ),
+          tipOf(
+            'c',
+            400,
+            method: PaymentMethod.plin,
+            waiterId: 'w2',
+            waiter: 'Luis',
+          ),
+        ],
+      );
+      expect(sales.tips.total, 1200);
+      expect(sales.tips.count, 3);
+      expect(sales.tips.byMethod[PaymentMethod.efectivo], 500);
+      expect(sales.tips.byMethod[PaymentMethod.yape], 300);
+      expect(sales.tips.byMethod[PaymentMethod.plin], 400);
+      expect(sales.tips.countByMethod[PaymentMethod.plin], 1);
+      expect(sales.tips.byWaiter.map((w) => (w.name, w.total, w.count)), [
+        ('Luis', 700, 2),
+        ('Ana', 500, 1),
+      ]);
+      // no suman en las ventas
+      expect(sales.total, 8100);
+      expect(sales.average, 4050);
+      expect(sales.byMethod[PaymentMethod.efectivo], 5100);
+      expect(sales.byMethod[PaymentMethod.yape], 3000);
+      expect(sales.byMethod[PaymentMethod.plin], 0);
+    });
+
+    test('sin propinas el resumen está vacío', () {
+      final r = ReportPeriod.today.range(now);
+      final sales = SalesReport.build([pay('a', 100)], from: r.from, to: r.to);
+      expect(sales.tips.count, 0);
+      expect(sales.tips.total, 0);
+      expect(sales.tips.byWaiter, isEmpty);
     });
   });
 
@@ -397,6 +475,115 @@ void main() {
       expect(repo.paymentCalls, greaterThanOrEqualTo(2));
       await tester.pumpWidget(const SizedBox());
     });
+
+    testWidgets(
+      'bloque Propinas bajo «Por método de pago» sin tocar las ventas',
+      (tester) async {
+        final today = DateTime.now();
+        repo.paymentList = [
+          pay('a', 5100, at: today),
+          pay('b', 3000, method: PaymentMethod.yape, at: today),
+        ];
+        repo.tipList = [
+          tipOf('a', 500, at: today),
+          tipOf(
+            'b',
+            300,
+            method: PaymentMethod.yape,
+            waiterId: 'w2',
+            waiter: 'Luis',
+            at: today,
+          ),
+          tipOf(
+            'c',
+            200,
+            method: PaymentMethod.yape,
+            waiterId: 'w2',
+            waiter: 'Luis',
+            at: today,
+          ),
+        ];
+        await pump(tester);
+        expect(find.text('Propinas'), findsOneWidget);
+        expect(
+          find.textContaining('Total de propinas: S/ 10.00 · 3 operaciones'),
+          findsOneWidget,
+        );
+        expect(find.text('S/ 5.00 · 1 operación'), findsWidgets);
+        expect(
+          find.text('S/ 5.00 · 2 operaciones'),
+          findsNWidgets(2),
+        ); // Yape y Luis
+        expect(find.text('Luis'), findsOneWidget);
+        expect(find.text('Ana'), findsOneWidget);
+        // el bloque va después de «Por método de pago»
+        expect(
+          tester.getTopLeft(find.text('Propinas')).dy,
+          greaterThan(tester.getTopLeft(find.text('Por método de pago')).dy),
+        );
+        // las ventas no cambian: total 81.00 sin propinas
+        expect(find.text('S/ 81.00'), findsWidgets);
+        expect(find.text('S/ 91.00'), findsNothing);
+        await tester.pumpWidget(const SizedBox());
+      },
+    );
+
+    testWidgets('propinas: estado vacío y respeta el periodo', (tester) async {
+      final today = DateTime.now();
+      repo.paymentList = [pay('a', 5100, at: today)];
+      repo.tipList = [
+        tipOf('old', 900, at: today.subtract(const Duration(days: 3))),
+      ];
+      await pump(tester);
+      expect(
+        find.text('No se registraron propinas en este periodo.'),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Últimos 7 días'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('No se registraron propinas en este periodo.'),
+        findsNothing,
+      );
+      expect(
+        find.textContaining('Total de propinas: S/ 9.00 · 1 operación'),
+        findsOneWidget,
+      );
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('«1 operación» en singular y «3 operaciones» en plural', (
+      tester,
+    ) async {
+      final today = DateTime.now();
+      repo.paymentList = [
+        pay('a', 5100, at: today),
+        pay('b', 1000, at: today),
+        pay('c', 1000, at: today),
+        pay('d', 3000, method: PaymentMethod.yape, at: today),
+      ];
+      await pump(tester);
+      expect(find.textContaining('3 operaciones'), findsWidgets);
+      expect(find.textContaining('1 operación'), findsWidgets);
+      expect(find.textContaining('1 operaciones'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets(
+      'las tarjetas KPI muestran el monto en una línea y el título completo',
+      (tester) async {
+        final today = DateTime.now();
+        repo.paymentList = [pay('a', 28500, at: today)];
+        await pump(tester);
+        final amount = find.text('S/ 285.00');
+        expect(amount, findsWidgets);
+        expect(tester.getSize(amount.first).height, lessThan(40)); // una línea
+        expect(find.text('Ticket promedio'), findsOneWidget);
+        final title = tester.widget<Text>(find.text('Ticket promedio'));
+        expect(title.maxLines, 2);
+        await tester.pumpWidget(const SizedBox());
+      },
+    );
 
     testWidgets('sin ventas muestra el estado vacío', (tester) async {
       await pump(tester);

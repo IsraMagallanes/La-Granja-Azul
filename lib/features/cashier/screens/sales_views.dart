@@ -11,6 +11,7 @@ import '../../orders/widgets/order_async_view.dart';
 import '../../orders/widgets/order_detail.dart';
 import '../controllers/cash_providers.dart';
 import '../models/cash_models.dart';
+import '../models/tip.dart';
 import '../widgets/payment_text.dart';
 import '../../../core/l10n/l10n.dart';
 import '../../../core/l10n/current_l10n.dart';
@@ -245,6 +246,15 @@ class _BoxCard extends StatelessWidget {
                   box.salesCount ?? 0,
                 ),
               ),
+              if (box.tips.isNotEmpty)
+                Text(
+                  context.l10n.cashierPropinasCaja(
+                    [
+                      for (final m in TipValidation.methods)
+                        '${m.label} ${context.money(box.tips[m] ?? 0)}',
+                    ].join(' · '),
+                  ),
+                ),
               Text(
                 context.l10n.cashierEsperadoContado(
                   context.money(box.expected ?? 0),

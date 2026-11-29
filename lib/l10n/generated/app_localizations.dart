@@ -6357,7 +6357,7 @@ abstract class AppLocalizations {
   /// No description provided for @cashierOperaciones.
   ///
   /// In es, this message translates to:
-  /// **'{count} operaciones'**
+  /// **'{count, plural, =1{1 operación} other{{count} operaciones}}'**
   String cashierOperaciones(int count);
 
   /// No description provided for @cashierOperacionesMixtas.
@@ -7049,6 +7049,114 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'La mesa {p1} está unida a otras: sepárala antes de eliminarla.'**
   String removalMesaUnida(Object p1);
+
+  /// No description provided for @cashierAgregarPropina.
+  ///
+  /// In es, this message translates to:
+  /// **'Agregar propina'**
+  String get cashierAgregarPropina;
+
+  /// No description provided for @cashierMontoPropinaS.
+  ///
+  /// In es, this message translates to:
+  /// **'Monto de propina (S/)'**
+  String get cashierMontoPropinaS;
+
+  /// No description provided for @cashierMetodoPropina.
+  ///
+  /// In es, this message translates to:
+  /// **'Método de la propina'**
+  String get cashierMetodoPropina;
+
+  /// No description provided for @cashierTotalConsumo.
+  ///
+  /// In es, this message translates to:
+  /// **'Total consumo'**
+  String get cashierTotalConsumo;
+
+  /// No description provided for @cashierPropina.
+  ///
+  /// In es, this message translates to:
+  /// **'Propina'**
+  String get cashierPropina;
+
+  /// No description provided for @cashierTotalARecibir.
+  ///
+  /// In es, this message translates to:
+  /// **'Total a recibir'**
+  String get cashierTotalARecibir;
+
+  /// No description provided for @cashierPropinaInvalida.
+  ///
+  /// In es, this message translates to:
+  /// **'La propina debe ser mayor que 0, con máximo 2 decimales y hasta S/ 100,000.00.'**
+  String get cashierPropinaInvalida;
+
+  /// No description provided for @cashierPropinaMetodo.
+  ///
+  /// In es, this message translates to:
+  /// **'La propina solo puede ser en efectivo, Yape o Plin.'**
+  String get cashierPropinaMetodo;
+
+  /// No description provided for @cashierPropinaNoEsVenta.
+  ///
+  /// In es, this message translates to:
+  /// **'La propina no es venta: no va en el comprobante ni en el total del pedido.'**
+  String get cashierPropinaNoEsVenta;
+
+  /// No description provided for @cashierPropinasEn.
+  ///
+  /// In es, this message translates to:
+  /// **'Propinas en {p1}'**
+  String cashierPropinasEn(Object p1);
+
+  /// No description provided for @cashierPropinasCierreNota.
+  ///
+  /// In es, this message translates to:
+  /// **'Las propinas no son ventas. La de efectivo suma al efectivo esperado del cajón; Yape y Plin no pasan por el cajón.'**
+  String get cashierPropinasCierreNota;
+
+  /// No description provided for @cashierPropinasCaja.
+  ///
+  /// In es, this message translates to:
+  /// **'Propinas · {p1}'**
+  String cashierPropinasCaja(Object p1);
+
+  /// No description provided for @reportPropinas.
+  ///
+  /// In es, this message translates to:
+  /// **'Propinas'**
+  String get reportPropinas;
+
+  /// No description provided for @reportPropinasTotal.
+  ///
+  /// In es, this message translates to:
+  /// **'Total de propinas: {total} · {ops}'**
+  String reportPropinasTotal(Object total, Object ops);
+
+  /// No description provided for @reportPropinasPorMetodo.
+  ///
+  /// In es, this message translates to:
+  /// **'Por método'**
+  String get reportPropinasPorMetodo;
+
+  /// No description provided for @reportPropinasPorMesero.
+  ///
+  /// In es, this message translates to:
+  /// **'Por mesero'**
+  String get reportPropinasPorMesero;
+
+  /// No description provided for @reportSinPropinas.
+  ///
+  /// In es, this message translates to:
+  /// **'No se registraron propinas en este periodo.'**
+  String get reportSinPropinas;
+
+  /// No description provided for @reportPropinasNota.
+  ///
+  /// In es, this message translates to:
+  /// **'Las propinas no suman en el total vendido, el ticket promedio ni el desglose por método de pago.'**
+  String get reportPropinasNota;
 }
 
 class _AppLocalizationsDelegate

@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+
+import '../../../core/widgets/paged_items.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/theme/app_colors.dart';
@@ -118,8 +121,10 @@ class _ReservationsScreenState extends ConsumerState<ReservationsScreen> {
                   icon: Icons.event_seat,
                   title: context.l10n.reservationNoHayReservacionesEnEsta,
                 ),
-              for (final r in shown)
-                Padding(
+              PagedItems(
+                items: shown,
+                resetKey: _view,
+                itemBuilder: (context, r) => Padding(
                   padding: const EdgeInsets.only(bottom: 10),
                   child: _ReservationCard(
                     reservation: r,
@@ -127,6 +132,7 @@ class _ReservationsScreenState extends ConsumerState<ReservationsScreen> {
                     uid: session.user.uid,
                   ),
                 ),
+              ),
             ],
           ),
         );

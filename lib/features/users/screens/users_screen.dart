@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/error/error_mapper.dart';
+import '../../../core/paging/paging.dart';
+import '../../../core/widgets/pagination_bar.dart';
 import '../../../core/widgets/progress_dialog.dart';
 import '../../auth/controllers/auth_providers.dart';
 import '../../auth/models/session_state.dart';
@@ -61,13 +63,19 @@ class UsersScreen extends ConsumerWidget {
                         ),
                       ),
               ),
-              _Pager(
-                page: page,
-                pages: pages,
-                total: filtered.length,
-                onPage: (p) => ref
-                    .read(staffQueryProvider.notifier)
-                    .update((q) => q.copyWith(page: p)),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: PaginationBar(
+                  slice: PageSlice(
+                    items: pageItems,
+                    page: page + 1,
+                    pageSize: StaffListQuery.pageSize,
+                    total: filtered.length,
+                  ),
+                  onPage: (p) => ref
+                      .read(staffQueryProvider.notifier)
+                      .update((q) => q.copyWith(page: p - 1)),
+                ),
               ),
             ],
           );
@@ -195,43 +203,6 @@ class _StaffTile extends StatelessWidget {
               ? context.l10n.staffPendienteDeActivacion
               : member.estado.label,
         ),
-      ),
-    );
-  }
-}
-
-class _Pager extends StatelessWidget {
-  const _Pager({
-    required this.page,
-    required this.pages,
-    required this.total,
-    required this.onPage,
-  });
-
-  final int page;
-  final int pages;
-  final int total;
-  final ValueChanged<int> onPage;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          IconButton(
-            tooltip: context.l10n.inventoryAnterior,
-            onPressed: page > 0 ? () => onPage(page - 1) : null,
-            icon: const Icon(Icons.chevron_left),
-          ),
-          Text(context.l10n.userPaginaDeTrabajadores(page + 1, pages, total)),
-          IconButton(
-            tooltip: context.l10n.inventorySiguiente,
-            onPressed: page < pages - 1 ? () => onPage(page + 1) : null,
-            icon: const Icon(Icons.chevron_right),
-          ),
-        ],
       ),
     );
   }

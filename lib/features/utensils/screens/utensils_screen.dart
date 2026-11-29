@@ -1,4 +1,5 @@
 import '../../../core/format/money.dart';
+import '../../../core/widgets/paged_items.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -225,12 +226,15 @@ class _UtensilsTabState extends ConsumerState<UtensilsTab> {
                   icon: Icons.restaurant,
                   title: context.l10n.utensilNoHayUtensiliosParaMostrar,
                 ),
-              for (final u in shown)
-                _UtensilCard(
+              PagedItems(
+                items: shown,
+                resetKey: '$_onlyLow|$_query',
+                itemBuilder: (context, u) => _UtensilCard(
                   utensil: u,
                   assignments: assignments,
                   admin: admin,
                 ),
+              ),
             ],
           ),
         );
@@ -392,8 +396,9 @@ class AssignmentsTab extends ConsumerWidget {
                   icon: Icons.badge,
                   title: context.l10n.utensilNadieTieneUtensiliosEnUso,
                 ),
-              for (final list in byWaiter.values)
-                Card(
+              PagedItems(
+                items: byWaiter.values.toList(),
+                itemBuilder: (context, list) => Card(
                   child: ListTile(
                     title: Text(
                       list.first.waiterName,
@@ -407,6 +412,7 @@ class AssignmentsTab extends ConsumerWidget {
                     ),
                   ),
                 ),
+              ),
             ],
           ),
         );
@@ -436,10 +442,12 @@ class UtensilMovementsTab extends ConsumerWidget {
                 icon: Icons.swap_vert,
                 title: context.l10n.inventoryAunNoHayMovimientos,
               ),
-            for (final m in moves)
-              admin
+            PagedItems(
+              items: moves,
+              itemBuilder: (context, m) => admin
                   ? _AdminMovementTile(movement: m)
                   : _MovementTile(movement: m),
+            ),
           ],
         ),
       ),

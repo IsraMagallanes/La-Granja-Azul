@@ -115,8 +115,11 @@ class StatCard extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  // El título se lee completo (hasta 2 líneas) y el monto nunca
+                  // se parte: si no cabe, se reduce en vez de pasar a otra línea.
                   Text(
                     label,
+                    maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: text.bodyMedium?.copyWith(
                       color: AppColors.inkMuted,
@@ -124,12 +127,18 @@ class StatCard extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 2),
-                  Text(
-                    value,
-                    style: text.headlineMedium?.copyWith(
-                      fontWeight: FontWeight.w800,
-                      color: AppColors.heading,
-                      height: 1.1,
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      value,
+                      maxLines: 1,
+                      softWrap: false,
+                      style: text.headlineMedium?.copyWith(
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.heading,
+                        height: 1.1,
+                      ),
                     ),
                   ),
                   if (hint != null)

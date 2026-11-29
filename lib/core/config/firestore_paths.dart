@@ -24,6 +24,7 @@ abstract final class FirestorePaths {
   static const cartaFotos = 'cartaFotos';
   static const reservaciones = 'reservaciones';
   static const pagos = 'pagos';
+  static const propinas = 'propinas';
   static const cajas = 'cajas';
   static const cajaActiva = 'cajaActiva';
   static const movimientosCaja = 'movimientosCaja';

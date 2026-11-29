@@ -86,4 +86,7 @@ abstract final class AuditAction {
   static const colaborarPedido = 'colaborar_pedido';
   static const unirMesas = 'unir_mesas';
   static const separarMesas = 'separar_mesas';
+  static const registrarPropina = 'registrar_propina';
+  static const editarPropina = 'editar_propina';
+  static const eliminarPropina = 'eliminar_propina';
 }

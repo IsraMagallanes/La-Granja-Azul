@@ -13,6 +13,7 @@ import '../../auth/models/session_state.dart';
 import '../../orders/widgets/order_async_view.dart';
 import '../controllers/cash_providers.dart';
 import '../models/cash_models.dart';
+import '../models/tip.dart';
 import '../widgets/cash_dialogs.dart';
 import '../../../core/l10n/l10n.dart';
 
@@ -120,14 +121,17 @@ class _OpenBoxPanel extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final payments = ref.watch(boxPaymentsProvider(box.id));
     final movements = ref.watch(boxMovementsProvider(box.id));
+    final tips = ref.watch(boxTipsProvider(box.id));
+    final tipList = tips.value ?? const <Tip>[];
     final paymentList = payments.value ?? const <Payment>[];
     final movementList = movements.value ?? const <CashMovement>[];
     final summary = CashSummary.from(
       initial: box.initial,
       payments: paymentList,
       movements: movementList,
+      tips: tipList,
     );
-    final loaded = payments.hasValue && movements.hasValue;
+    final loaded = payments.hasValue && movements.hasValue && tips.hasValue;
     final opened = box.openedAt == null
         ? ''
         : ' · ${context.l10n.cashierSince(LimaTime.formatDateTime(box.openedAt!))}';
@@ -159,6 +163,11 @@ class _OpenBoxPanel extends ConsumerWidget {
                 Icons.credit_card,
                 context.l10n.cashierOtherSalesLabel,
                 summary.otherSales,
+              ),
+              (
+                Icons.volunteer_activism,
+                context.l10n.cashierPropinasEn(PaymentMethod.efectivo.label),
+                summary.cashTips,
               ),
               (Icons.south_west, context.l10n.cashierIncome, summary.income),
               (
@@ -217,6 +226,7 @@ class _OpenBoxPanel extends ConsumerWidget {
                         box: box,
                         payments: paymentList,
                         movements: movementList,
+                        tips: tipList,
                       ),
                     )
                   : null,

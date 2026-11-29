@@ -3781,7 +3781,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String cashierOperaciones(int count) {
-    return '$count operations';
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count operations',
+      one: '1 operation',
+    );
+    return '$_temp0';
   }
 
   @override
@@ -4193,4 +4199,68 @@ class AppLocalizationsEn extends AppLocalizations {
   String removalMesaUnida(Object p1) {
     return 'Table $p1 is joined to others: separate it before deleting.';
   }
+
+  @override
+  String get cashierAgregarPropina => 'Add tip';
+
+  @override
+  String get cashierMontoPropinaS => 'Tip amount (S/)';
+
+  @override
+  String get cashierMetodoPropina => 'Tip method';
+
+  @override
+  String get cashierTotalConsumo => 'Order total';
+
+  @override
+  String get cashierPropina => 'Tip';
+
+  @override
+  String get cashierTotalARecibir => 'Total to receive';
+
+  @override
+  String get cashierPropinaInvalida =>
+      'The tip must be greater than 0, with at most 2 decimals and up to S/ 100,000.00.';
+
+  @override
+  String get cashierPropinaMetodo => 'A tip can only be cash, Yape or Plin.';
+
+  @override
+  String get cashierPropinaNoEsVenta =>
+      'A tip is not a sale: it is not on the receipt or in the order total.';
+
+  @override
+  String cashierPropinasEn(Object p1) {
+    return 'Tips in $p1';
+  }
+
+  @override
+  String get cashierPropinasCierreNota =>
+      'Tips are not sales. Cash tips add to the expected drawer cash; Yape and Plin do not go through the drawer.';
+
+  @override
+  String cashierPropinasCaja(Object p1) {
+    return 'Tips · $p1';
+  }
+
+  @override
+  String get reportPropinas => 'Tips';
+
+  @override
+  String reportPropinasTotal(Object total, Object ops) {
+    return 'Total tips: $total · $ops';
+  }
+
+  @override
+  String get reportPropinasPorMetodo => 'By method';
+
+  @override
+  String get reportPropinasPorMesero => 'By waiter';
+
+  @override
+  String get reportSinPropinas => 'No tips were recorded in this period.';
+
+  @override
+  String get reportPropinasNota =>
+      'Tips are not included in total sold, average ticket or the payment method breakdown.';
 }

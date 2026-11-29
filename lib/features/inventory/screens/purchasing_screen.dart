@@ -1,4 +1,5 @@
 import '../../../core/format/money.dart';
+import '../../../core/widgets/paged_items.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -78,8 +79,9 @@ class SuppliersTab extends ConsumerWidget {
               icon: Icons.local_shipping,
               title: context.l10n.inventoryAunNoHayProveedores,
             ),
-          for (final s in list)
-            Card(
+          PagedItems(
+            items: list,
+            itemBuilder: (context, s) => Card(
               child: ListTile(
                 title: Text(
                   s.name,
@@ -119,6 +121,7 @@ class SuppliersTab extends ConsumerWidget {
                 ),
               ),
             ),
+          ),
         ],
       ),
     ),
@@ -154,7 +157,10 @@ class PurchasesTab extends ConsumerWidget {
               icon: Icons.shopping_cart,
               title: context.l10n.inventoryAunNoHayCompras,
             ),
-          for (final p in list) _PurchaseCard(purchase: p),
+          PagedItems(
+            items: list,
+            itemBuilder: (context, p) => _PurchaseCard(purchase: p),
+          ),
         ],
       ),
     ),

@@ -3796,7 +3796,13 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String cashierOperaciones(int count) {
-    return '$count operaciones';
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count operaciones',
+      one: '1 operación',
+    );
+    return '$_temp0';
   }
 
   @override
@@ -4208,4 +4214,69 @@ class AppLocalizationsEs extends AppLocalizations {
   String removalMesaUnida(Object p1) {
     return 'La mesa $p1 está unida a otras: sepárala antes de eliminarla.';
   }
+
+  @override
+  String get cashierAgregarPropina => 'Agregar propina';
+
+  @override
+  String get cashierMontoPropinaS => 'Monto de propina (S/)';
+
+  @override
+  String get cashierMetodoPropina => 'Método de la propina';
+
+  @override
+  String get cashierTotalConsumo => 'Total consumo';
+
+  @override
+  String get cashierPropina => 'Propina';
+
+  @override
+  String get cashierTotalARecibir => 'Total a recibir';
+
+  @override
+  String get cashierPropinaInvalida =>
+      'La propina debe ser mayor que 0, con máximo 2 decimales y hasta S/ 100,000.00.';
+
+  @override
+  String get cashierPropinaMetodo =>
+      'La propina solo puede ser en efectivo, Yape o Plin.';
+
+  @override
+  String get cashierPropinaNoEsVenta =>
+      'La propina no es venta: no va en el comprobante ni en el total del pedido.';
+
+  @override
+  String cashierPropinasEn(Object p1) {
+    return 'Propinas en $p1';
+  }
+
+  @override
+  String get cashierPropinasCierreNota =>
+      'Las propinas no son ventas. La de efectivo suma al efectivo esperado del cajón; Yape y Plin no pasan por el cajón.';
+
+  @override
+  String cashierPropinasCaja(Object p1) {
+    return 'Propinas · $p1';
+  }
+
+  @override
+  String get reportPropinas => 'Propinas';
+
+  @override
+  String reportPropinasTotal(Object total, Object ops) {
+    return 'Total de propinas: $total · $ops';
+  }
+
+  @override
+  String get reportPropinasPorMetodo => 'Por método';
+
+  @override
+  String get reportPropinasPorMesero => 'Por mesero';
+
+  @override
+  String get reportSinPropinas => 'No se registraron propinas en este periodo.';
+
+  @override
+  String get reportPropinasNota =>
+      'Las propinas no suman en el total vendido, el ticket promedio ni el desglose por método de pago.';
 }

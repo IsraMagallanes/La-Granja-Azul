@@ -8,6 +8,7 @@ import '../../../core/time/lima_time.dart';
 import '../../../core/widgets/page_scaffold.dart';
 import '../../../core/widgets/ui_kit.dart';
 import '../../cashier/models/cash_models.dart';
+import '../../cashier/models/tip.dart';
 import '../../cashier/widgets/payment_text.dart';
 import '../../inventory/models/inventory_models.dart';
 import '../../orders/widgets/order_async_view.dart';
@@ -217,6 +218,8 @@ class SalesTab extends ConsumerWidget {
                   ],
                 ),
               ),
+              const SizedBox(height: 12),
+              _TipsPanel(tips: r.tips),
               if (r.mixedPayments.isNotEmpty) ...[
                 const SizedBox(height: 12),
                 PanelCard(
@@ -306,6 +309,65 @@ class SalesTab extends ConsumerWidget {
       );
     },
   );
+}
+
+/// Propinas del periodo, aparte de las ventas: total, por método y por mesero.
+class _TipsPanel extends StatelessWidget {
+  const _TipsPanel({required this.tips});
+  final TipsReport tips;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final maxWaiter = tips.byWaiter.fold(
+      0,
+      (a, w) => w.total > a ? w.total : a,
+    );
+    return PanelCard(
+      title: l.reportPropinas,
+      child: tips.count == 0
+          ? Text(l.reportSinPropinas)
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  l.reportPropinasTotal(
+                    context.money(tips.total),
+                    l.cashierOperaciones(tips.count),
+                  ),
+                  style: const TextStyle(fontWeight: FontWeight.w800),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  l.reportPropinasPorMetodo,
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+                for (final m in TipValidation.methods)
+                  _line(
+                    m.label,
+                    '${context.money(tips.byMethod[m] ?? 0)} · ${l.cashierOperaciones(tips.countByMethod[m] ?? 0)}',
+                    tips.total == 0 ? 0 : (tips.byMethod[m] ?? 0) / tips.total,
+                  ),
+                const Divider(),
+                Text(
+                  l.reportPropinasPorMesero,
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+                for (final w in tips.byWaiter)
+                  _line(
+                    w.name,
+                    '${context.money(w.total)} · ${l.cashierOperaciones(w.count)}',
+                    maxWaiter == 0 ? 0 : w.total / maxWaiter,
+                  ),
+                const SizedBox(height: 4),
+                Text(
+                  l.reportPropinasNota,
+                  style: TextStyle(color: AppColors.inkMuted, fontSize: 12),
+                ),
+              ],
+            ),
+    );
+  }
 }
 
 Widget _line(String label, String value, double fraction) => Padding(

@@ -17,10 +17,10 @@ final reportsRepositoryProvider = Provider<ReportsRepository>(
 final salesReportProvider = FutureProvider.autoDispose
     .family<SalesReport, ReportPeriod>((ref, period) async {
       final r = period.range(DateTime.now());
-      final payments = await ref
-          .watch(reportsRepositoryProvider)
-          .payments(r.from, r.to);
-      return SalesReport.build(payments, from: r.from, to: r.to);
+      final repository = ref.watch(reportsRepositoryProvider);
+      final payments = await repository.payments(r.from, r.to);
+      final tips = await repository.tips(r.from, r.to);
+      return SalesReport.build(payments, from: r.from, to: r.to, tips: tips);
     }, retry: (_, _) => null);
 
 /// Platos vendidos: se calcula solo cuando se pide (lee los detalles de cada

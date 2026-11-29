@@ -4,6 +4,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:granja_azul/core/paging/paging.dart';
 import 'package:granja_azul/core/text/text_fold.dart';
 import 'package:granja_azul/core/widgets/pagination_bar.dart';
+import 'package:granja_azul/core/widgets/paged_items.dart';
+import 'package:granja_azul/l10n/generated/app_localizations.dart';
 import 'package:granja_azul/features/auth/controllers/auth_providers.dart';
 import 'package:granja_azul/features/auth/models/session_state.dart';
 import 'package:granja_azul/features/inventory/controllers/inventory_providers.dart';
@@ -40,6 +42,7 @@ List<Dish> catalog57() => [
 ];
 
 void main() {
+  pagedItemsTests();
   group('texto y páginas', () {
     test('sin mayúsculas ni tildes: «bufalo» encuentra «BÚFALO»', () {
       expect(foldText('BÚFALO'), 'bufalo');
@@ -74,13 +77,6 @@ void main() {
       expect(PageSlice.of(all, 0).page, 1);
       final none = PageSlice.of(<int>[], 4);
       expect((none.page, none.from, none.to, none.isEmpty), (1, 0, 0, true));
-    });
-
-    test('números de página con saltos', () {
-      expect(PaginationBar.numbers(1, 3), [1, 2, 3]);
-      expect(PaginationBar.numbers(1, 10), [1, 2, 3, 4, null, 10]);
-      expect(PaginationBar.numbers(5, 10), [1, null, 4, 5, 6, null, 10]);
-      expect(PaginationBar.numbers(10, 10), [1, null, 7, 8, 9, 10]);
     });
 
     test(
@@ -155,7 +151,7 @@ void main() {
       expect(summary(tester), 'Mostrando 21-40 de 57');
       expect(find.text('Plato 21'), findsOneWidget);
       expect(find.text('Plato 20'), findsNothing);
-      await tester.tap(find.byKey(const ValueKey('paging-page-3')));
+      await tester.tap(find.byKey(const ValueKey('paging-next')));
       await tester.pump();
       expect(summary(tester), 'Mostrando 41-57 de 57');
       expect(
@@ -174,7 +170,7 @@ void main() {
       'búsqueda con retardo de 300 ms, sin tildes y vuelve a la página 1',
       (tester) async {
         await pumpMenu(tester);
-        await tester.tap(find.byKey(const ValueKey('paging-page-2')));
+        await tester.tap(find.byKey(const ValueKey('paging-next')));
         await tester.pump();
         expect(summary(tester), 'Mostrando 21-40 de 57');
         await tester.enterText(
@@ -207,7 +203,9 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('category-aves')));
       await tester.pump();
       expect(summary(tester), 'Mostrando 1-20 de 50');
-      await tester.tap(find.byKey(const ValueKey('paging-page-3')));
+      await tester.tap(find.byKey(const ValueKey('paging-next')));
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('paging-next')));
       await tester.pump();
       expect(summary(tester), 'Mostrando 41-50 de 50');
       await tester.tap(find.byKey(const ValueKey('category-postres')));
@@ -245,7 +243,7 @@ void main() {
         await pumpMenu(tester);
         await tester.tap(find.byKey(const ValueKey('category-aves')));
         await tester.pump();
-        await tester.tap(find.byKey(const ValueKey('paging-page-2')));
+        await tester.tap(find.byKey(const ValueKey('paging-next')));
         await tester.pump();
         // Abre el editor de un plato y lo cierra.
         await tester.tap(find.byTooltip('Editar plato').first);
@@ -378,4 +376,93 @@ class _RecipesRepo extends FakeInventoryRepository {
         const RecipeIngredient(supplyId: 'i1', name: 'Pollo', qty: 500),
       ]),
   ]);
+}
+
+void pagedItemsTests() {
+  group('PaginationBar compacta y PagedItems', () {
+    Widget host(Widget child, {double width = 800}) => MaterialApp(
+      locale: const Locale('es'),
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: Scaffold(
+        body: Center(
+          child: SizedBox(
+            width: width,
+            child: SingleChildScrollView(child: child),
+          ),
+        ),
+      ),
+    );
+
+    testWidgets('una sola fila: resumen a la izquierda y «2 / 3» con flechas', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        host(
+          PaginationBar(
+            slice: PageSlice.of(List.generate(41, (i) => i), 2),
+            onPage: (_) {},
+          ),
+        ),
+      );
+      expect(find.text('Mostrando 21-40 de 41'), findsOneWidget);
+      expect(find.text('2 / 3'), findsOneWidget);
+      final summary = tester.getTopLeft(
+        find.byKey(const ValueKey('paging-summary')),
+      );
+      final next = tester.getTopLeft(find.byKey(const ValueKey('paging-next')));
+      expect(next.dy, closeTo(summary.dy, 20));
+      expect(
+        tester.getSize(find.byKey(const ValueKey('paging-next'))).width,
+        40,
+      );
+    });
+
+    testWidgets(
+      'una página oculta los controles; flechas deshabilitadas en los extremos',
+      (tester) async {
+        await tester.pumpWidget(
+          host(
+            PaginationBar(slice: PageSlice.of([1, 2, 3], 1), onPage: (_) {}),
+          ),
+        );
+        expect(find.byKey(const ValueKey('paging-next')), findsNothing);
+        await tester.pumpWidget(
+          host(
+            PaginationBar(
+              slice: PageSlice.of(List.generate(41, (i) => i), 1),
+              onPage: (_) {},
+            ),
+          ),
+        );
+        expect(
+          tester
+              .widget<IconButton>(find.byKey(const ValueKey('paging-prev')))
+              .onPressed,
+          isNull,
+        );
+      },
+    );
+
+    testWidgets(
+      'PagedItems pagina de 20 en 20 y vuelve a la 1 al cambiar resetKey',
+      (tester) async {
+        Widget app(String key) => host(
+          PagedItems<int>(
+            items: List.generate(45, (i) => i + 1),
+            resetKey: key,
+            itemBuilder: (_, i) => Text('Fila $i'),
+          ),
+        );
+        await tester.pumpWidget(app('a'));
+        expect(find.text('Fila 20'), findsOneWidget);
+        expect(find.text('Fila 21'), findsNothing);
+        await tester.tap(find.byKey(const ValueKey('paging-next')));
+        await tester.pump();
+        expect(find.text('Fila 21'), findsOneWidget);
+        await tester.pumpWidget(app('b'));
+        expect(find.text('Fila 1'), findsOneWidget);
+      },
+    );
+  });
 }

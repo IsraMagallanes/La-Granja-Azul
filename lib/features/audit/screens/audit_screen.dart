@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+
+import '../../../core/widgets/paged_items.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/error/error_mapper.dart';
@@ -19,21 +22,26 @@ class AuditScreen extends ConsumerWidget {
       error: (e, _) => Center(child: Text(ErrorMapper.map(e).message)),
       data: (list) => list.isEmpty
           ? Center(child: Text(context.l10n.auditSinActividadRegistrada))
-          : ListView.separated(
-              itemCount: list.length,
-              separatorBuilder: (_, _) => const Divider(height: 1),
-              itemBuilder: (_, i) {
-                final e = list[i];
-                return ListTile(
-                  dense: true,
-                  title: Text('${e.accion} · ${e.actorNombre}'),
-                  subtitle: Text(
-                    '${e.creadoEn == null ? '…' : LimaTime.formatDateTime(e.creadoEn!)}'
-                    ' · objetivo ${e.objetivo}'
-                    '${e.campos.isEmpty ? '' : ' · campos: ${e.campos.join(', ')}'}',
+          : ListView(
+              children: [
+                PagedItems(
+                  items: list,
+                  itemBuilder: (context, e) => Column(
+                    children: [
+                      const Divider(height: 1),
+                      ListTile(
+                        dense: true,
+                        title: Text('${e.accion} · ${e.actorNombre}'),
+                        subtitle: Text(
+                          '${e.creadoEn == null ? '…' : LimaTime.formatDateTime(e.creadoEn!)}'
+                          ' · objetivo ${e.objetivo}'
+                          '${e.campos.isEmpty ? '' : ' · campos: ${e.campos.join(', ')}'}',
+                        ),
+                      ),
+                    ],
                   ),
-                );
-              },
+                ),
+              ],
             ),
     );
   }

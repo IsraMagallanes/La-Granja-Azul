@@ -1,6 +1,7 @@
 import '../models/cash_models.dart';
 import '../models/payment_plan.dart';
 import '../models/receipt_request.dart';
+import '../models/tip.dart';
 
 /// Contrato de acceso a datos de la caja (cajas, pagos y movimientos).
 /// Lo implementa [FirestoreCashRepository]; las pruebas usan dobles.
@@ -10,6 +11,9 @@ abstract interface class CashRepository {
   Stream<List<CashBox>> watchBoxes();
   Stream<List<Payment>> watchPayments({String? boxId, DateTime? since});
   Stream<List<CashMovement>> watchMovements(String boxId);
+
+  /// Propinas (no son ventas) de una caja o desde una fecha; sin las eliminadas.
+  Stream<List<Tip>> watchTips({String? boxId, DateTime? since});
 
   Future<String> openBox(int initialCents, {required String actorUid});
   Future<void> addMovement(
