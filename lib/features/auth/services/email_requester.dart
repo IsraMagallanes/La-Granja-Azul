@@ -1,5 +1,6 @@
 import '../../../core/async/request_guard.dart';
 import '../repositories/auth_repository.dart';
+import '../../../core/l10n/current_l10n.dart';
 
 /// Resultado legible de pedir un correo de Firebase.
 class EmailOutcome {
@@ -31,9 +32,7 @@ class EmailRequester {
     );
     return _describe(
       outcome,
-      accepted:
-          'Firebase aceptó la solicitud. Si el correo está registrado, '
-          'el enlace llegará en unos minutos (revisa también spam).',
+      accepted: currentL10n.msgAuthFirebaseAceptoLaSolicitud,
     );
   }
 
@@ -44,23 +43,17 @@ class EmailRequester {
     );
     return _describe(
       outcome,
-      accepted:
-          'Firebase aceptó el envío de la verificación. '
-          'Revisa tu correo (y spam) en unos minutos.',
+      accepted: currentL10n.msgAuthFirebaseAceptoElEnvio,
     );
   }
 
   EmailOutcome _describe(GuardOutcome outcome, {required String accepted}) =>
       switch (outcome) {
         GuardDone() => EmailOutcome(true, accepted),
-        GuardBusy() => const EmailOutcome(
-          false,
-          'Ya hay una solicitud en curso. Espera su resultado.',
-        ),
+        GuardBusy() => EmailOutcome(false, currentL10n.emailRequestBusy),
         GuardCoolingDown(:final left) => EmailOutcome(
           false,
-          'Ya se solicitó hace poco. Podrás reintentar en '
-          '${left.inSeconds + 1} s.',
+          currentL10n.emailRequestCooldown(left.inSeconds + 1),
         ),
         GuardFailed(:final failure) => EmailOutcome(false, failure.message),
       };

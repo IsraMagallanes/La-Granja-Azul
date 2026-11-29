@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../inventory/models/inventory_models.dart';
 import '../../inventory/services/consumption_planner.dart';
 import '../../../core/widgets/app_dialog.dart';
+import '../../../core/l10n/l10n.dart';
 
 /// Pide a un administrador el motivo para marcar «Listo» un pedido al que le
 /// falta stock. Devuelve el motivo, o null si cancela.
@@ -37,7 +38,7 @@ class _ForceReadyDialogState extends State<ForceReadyDialog> {
   Widget build(BuildContext context) => AppDialog(
     icon: Icons.warning_amber_rounded,
     tone: AppDialogTone.danger,
-    title: const Text('Falta stock'),
+    title: Text(context.l10n.kitchenFaltaStock),
     content: SingleChildScrollView(
       child: Form(
         key: _form,
@@ -45,23 +46,25 @@ class _ForceReadyDialogState extends State<ForceReadyDialog> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
-              'Si fuerzas el «Listo» se descuenta solo lo disponible (el stock '
-              'nunca queda negativo) y la excepción queda registrada con tu '
-              'nombre, el motivo y los faltantes.',
-            ),
+            Text(context.l10n.kitchenSiFuerzasElListo),
             const SizedBox(height: 8),
             for (final s in widget.shortages)
               Text(
-                '• ${s.supply.name}: necesita ${Qty.format(s.needed)} '
-                '${s.supply.unit.label}, hay ${s.supply.stockLabel} '
-                '(faltan ${Qty.format(s.missing)})',
+                context.l10n.kitchenNecesitaHayFaltan(
+                  s.supply.name,
+                  Qty.format(s.needed),
+                  s.supply.unit.label,
+                  s.supply.stockLabel,
+                  Qty.format(s.missing),
+                ),
               ),
             TextFormField(
               controller: _reason,
               autofocus: true,
               maxLength: 200,
-              decoration: const InputDecoration(labelText: 'Motivo'),
+              decoration: InputDecoration(
+                labelText: context.l10n.attendanceMotivo,
+              ),
               validator: ForceReadyDialog.validate,
             ),
           ],
@@ -71,7 +74,7 @@ class _ForceReadyDialogState extends State<ForceReadyDialog> {
     actions: [
       TextButton(
         onPressed: () => Navigator.pop(context),
-        child: const Text('Cancelar'),
+        child: Text(context.l10n.commonCancel),
       ),
       FilledButton(
         onPressed: () {
@@ -79,7 +82,7 @@ class _ForceReadyDialogState extends State<ForceReadyDialog> {
             Navigator.pop(context, _reason.text.trim());
           }
         },
-        child: const Text('Forzar «Listo»'),
+        child: Text(context.l10n.kitchenForzarListo),
       ),
     ],
   );

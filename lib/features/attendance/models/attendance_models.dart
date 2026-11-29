@@ -2,6 +2,7 @@ import 'package:equatable/equatable.dart';
 
 import '../../roles/models/user_role.dart';
 import 'location_models.dart';
+import '../../../core/l10n/current_l10n.dart';
 
 DateTime? _toDate(Object? raw) {
   if (raw is DateTime) return raw;
@@ -16,13 +17,18 @@ DateTime? _toDate(Object? raw) {
 }
 
 enum PunchType {
-  entrada('entrada', 'Entrada'),
-  salida('salida', 'Salida');
+  entrada('entrada'),
+  salida('salida');
 
-  const PunchType(this.value, this.label);
+  const PunchType(this.value);
 
   final String value;
-  final String label;
+
+  /// Etiqueta en el idioma activo.
+  String get label => switch (this) {
+    entrada => currentL10n.enumPunchTypeEntrada,
+    salida => currentL10n.enumPunchTypeSalida,
+  };
 
   static PunchType? tryParse(Object? raw) {
     for (final type in values) {
@@ -106,14 +112,20 @@ class AttendanceState extends Equatable {
 }
 
 enum AttendanceOrigin {
-  qr('qr', 'QR'),
-  regularizada('regularizada', 'Regularizada'),
-  supervisada('supervisada', 'Supervisada');
+  qr('qr'),
+  regularizada('regularizada'),
+  supervisada('supervisada');
 
-  const AttendanceOrigin(this.value, this.label);
+  const AttendanceOrigin(this.value);
 
   final String value;
-  final String label;
+
+  /// Etiqueta en el idioma activo.
+  String get label => switch (this) {
+    qr => currentL10n.enumAttendanceOriginQr,
+    regularizada => currentL10n.enumAttendanceOriginRegularizada,
+    supervisada => currentL10n.enumAttendanceOriginSupervisada,
+  };
 
   static AttendanceOrigin tryParse(Object? raw) {
     for (final origin in values) {
@@ -188,14 +200,20 @@ class AttendanceRecord extends Equatable {
 }
 
 enum CorrectionStatus {
-  pendiente('pendiente', 'Pendiente'),
-  aprobada('aprobada', 'Aprobada'),
-  rechazada('rechazada', 'Rechazada');
+  pendiente('pendiente'),
+  aprobada('aprobada'),
+  rechazada('rechazada');
 
-  const CorrectionStatus(this.value, this.label);
+  const CorrectionStatus(this.value);
 
   final String value;
-  final String label;
+
+  /// Etiqueta en el idioma activo.
+  String get label => switch (this) {
+    pendiente => currentL10n.enumCorrectionStatusPendiente,
+    aprobada => currentL10n.enumCorrectionStatusAprobada,
+    rechazada => currentL10n.enumCorrectionStatusRechazada,
+  };
 
   static CorrectionStatus tryParse(Object? raw) {
     for (final status in values) {

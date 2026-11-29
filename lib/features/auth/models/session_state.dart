@@ -1,13 +1,15 @@
+import '../../../core/l10n/current_l10n.dart';
 import '../../users/models/app_user.dart';
 
 enum AccessDeniedReason {
-  noProfile(
-    'Tu cuenta no tiene un perfil asignado. Contacta al administrador.',
-  ),
-  inactive('Tu cuenta está desactivada. Contacta al administrador.');
+  noProfile,
+  inactive;
 
-  const AccessDeniedReason(this.message);
-  final String message;
+  /// Mensaje en el idioma activo.
+  String get message => switch (this) {
+    noProfile => currentL10n.msgAuthTuCuentaNoTiene,
+    inactive => currentL10n.msgAuthTuCuentaEstaDesactivada,
+  };
 }
 
 sealed class SessionState {

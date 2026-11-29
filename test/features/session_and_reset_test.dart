@@ -41,6 +41,10 @@ void main() {
   ) async {
     await pumpApp(tester, initialUid: 'u1');
     expect(find.text('Bienvenido, Usuario u1'), findsOneWidget);
+    // El menú agrupa las opciones en secciones plegadas: se abre la de personal.
+    expect(find.text('Roles y permisos'), findsNothing);
+    await tester.tap(find.text('Personal y permisos'));
+    await tester.pumpAndSettle();
     expect(find.text('Roles y permisos'), findsWidgets);
   });
 

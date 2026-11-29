@@ -6,12 +6,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/error/error_mapper.dart';
 import '../../auth/controllers/auth_providers.dart';
 import '../../auth/models/session_state.dart';
-import '../../orders/models/order_item.dart';
 import '../controllers/cash_providers.dart';
 import '../models/cash_models.dart';
 import '../services/cash_service.dart';
 import '../../../core/widgets/app_dialog.dart';
 import '../../../core/widgets/form_kit.dart';
+import '../../../core/l10n/l10n.dart';
 
 /// Ingreso o egreso de efectivo de la caja abierta (con su concepto).
 class MovementDialog extends ConsumerStatefulWidget {
@@ -67,7 +67,9 @@ class _MovementDialogState extends ConsumerState<MovementDialog> {
     canPop: !_busy,
     child: AppDialog(
       icon: Icons.payments_outlined,
-      title: Text('Registrar ${widget.type.label.toLowerCase()}'),
+      title: Text(
+        context.l10n.cashierRegistrar(widget.type.label.toLowerCase()),
+      ),
       content: Form(
         key: _form,
         child: FieldColumn(
@@ -79,13 +81,17 @@ class _MovementDialogState extends ConsumerState<MovementDialog> {
               keyboardType: const TextInputType.numberWithOptions(
                 decimal: true,
               ),
-              decoration: const InputDecoration(labelText: 'Monto (S/)'),
+              decoration: InputDecoration(
+                labelText: context.l10n.cashierMontoS,
+              ),
               validator: Money.validate,
             ),
             TextFormField(
               controller: _concept,
               maxLength: 120,
-              decoration: const InputDecoration(labelText: 'Concepto'),
+              decoration: InputDecoration(
+                labelText: context.l10n.cashierConcepto,
+              ),
               validator: CashValidation.concept,
             ),
             if (_error != null)
@@ -99,11 +105,11 @@ class _MovementDialogState extends ConsumerState<MovementDialog> {
       actions: [
         TextButton(
           onPressed: _busy ? null : () => Navigator.pop(context),
-          child: const Text('Cancelar'),
+          child: Text(context.l10n.commonCancel),
         ),
         FilledButton(
           onPressed: _busy ? null : _save,
-          child: Text(_busy ? 'Guardando…' : 'Guardar'),
+          child: Text(_busy ? 'Guardando…' : context.l10n.commonSave),
         ),
       ],
     ),
@@ -144,7 +150,7 @@ class _CloseBoxDialogState extends ConsumerState<CloseBoxDialog> {
     final counted = Money.parse(_counted.text);
     if (session is! Authenticated) return;
     if (counted == null) {
-      setState(() => _error = 'Indica el efectivo contado, p. ej. 350.00.');
+      setState(() => _error = context.l10n.cashierEnterCountedCash);
       return;
     }
     setState(() {
@@ -197,23 +203,29 @@ class _CloseBoxDialogState extends ConsumerState<CloseBoxDialog> {
       canPop: !_busy,
       child: AppDialog(
         icon: Icons.lock_outline,
-        title: const Text('Cerrar caja'),
+        title: Text(context.l10n.cashierCerrarCaja),
         content: SizedBox(
           width: 440,
           child: SingleChildScrollView(
             child: FieldColumn(
               mainAxisSize: MainAxisSize.min,
               children: [
-                line('Fondo inicial', summary.initial),
-                line('Ventas en efectivo', summary.cashSales),
-                line('Ingresos', summary.income),
-                line('Egresos', -summary.expenses),
+                line(context.l10n.cashierOpeningFloat, summary.initial),
+                line(context.l10n.cashierCashSales, summary.cashSales),
+                line(context.l10n.cashierIncome, summary.income),
+                line(context.l10n.cashierExpenses, -summary.expenses),
                 const Divider(),
-                line('Efectivo esperado', summary.expectedCash, bold: true),
+                line(
+                  context.l10n.cashierExpectedCash,
+                  summary.expectedCash,
+                  bold: true,
+                ),
                 const SizedBox(height: 4),
                 Text(
-                  'Otras ventas (tarjeta, Yape, Plin): ${context.money(summary.otherSales)} · '
-                  '${summary.salesCount} ventas',
+                  context.l10n.cashierOtrasVentasTarjetaYape(
+                    context.money(summary.otherSales),
+                    summary.salesCount,
+                  ),
                   style: const TextStyle(fontSize: 12),
                 ),
                 TextField(
@@ -221,20 +233,20 @@ class _CloseBoxDialogState extends ConsumerState<CloseBoxDialog> {
                   keyboardType: const TextInputType.numberWithOptions(
                     decimal: true,
                   ),
-                  decoration: const InputDecoration(
-                    labelText: 'Efectivo contado (S/)',
+                  decoration: InputDecoration(
+                    labelText: context.l10n.cashierEfectivoContadoS,
                   ),
                   onChanged: (_) => setState(() {}),
                 ),
                 const SizedBox(height: 6),
                 Text(
                   difference == null
-                      ? 'Diferencia: —'
+                      ? context.l10n.cashierDifferenceNone
                       : difference == 0
-                      ? 'Cuadra exactamente.'
+                      ? context.l10n.cashierCuadraExactamente
                       : difference > 0
-                      ? 'Sobran ${context.money(difference)}'
-                      : 'Faltan ${context.money(-difference)}',
+                      ? context.l10n.cashierSobran(context.money(difference))
+                      : context.l10n.cashierFaltan(context.money(-difference)),
                   style: TextStyle(
                     fontWeight: FontWeight.w800,
                     color: difference == null || difference == 0
@@ -247,8 +259,8 @@ class _CloseBoxDialogState extends ConsumerState<CloseBoxDialog> {
                   maxLength: 200,
                   decoration: InputDecoration(
                     labelText: difference != null && difference != 0
-                        ? 'Motivo de la diferencia (obligatorio)'
-                        : 'Notas (opcional)',
+                        ? context.l10n.cashierMotivoDeLaDiferencia
+                        : context.l10n.reservationNotasOpcional,
                   ),
                 ),
                 if (_error != null)
@@ -265,11 +277,11 @@ class _CloseBoxDialogState extends ConsumerState<CloseBoxDialog> {
         actions: [
           TextButton(
             onPressed: _busy ? null : () => Navigator.pop(context),
-            child: const Text('Volver'),
+            child: Text(context.l10n.commonBack),
           ),
           FilledButton(
             onPressed: _busy ? null : () => _close(summary),
-            child: Text(_busy ? 'Cerrando…' : 'Cerrar caja'),
+            child: Text(_busy ? 'Cerrando…' : context.l10n.cashierCerrarCaja),
           ),
         ],
       ),

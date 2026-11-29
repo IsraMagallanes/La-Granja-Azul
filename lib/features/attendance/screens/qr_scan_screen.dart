@@ -10,6 +10,7 @@ import '../../auth/models/session_state.dart';
 import '../controllers/attendance_providers.dart';
 import '../services/attendance_services.dart';
 import '../services/scan_validator.dart';
+import '../../../core/l10n/l10n.dart';
 
 /// Escáner de asistencia (Mesero, Cocina y Cajero): abre la cámara, lee el QR
 /// de un generador autorizado y registra la propia entrada o salida. No hay
@@ -97,10 +98,14 @@ class _QrScanScreenState extends ConsumerState<QrScanScreen> {
     if (session is! Authenticated) return const SizedBox.shrink();
     // Defensa de interfaz: servicio y reglas de Firestore también lo impiden.
     if (!const QrPolicy().canScan(session.user.role)) {
-      return const Center(child: Text('Tu rol no registra asistencia con QR.'));
+      return Center(
+        child: Text(context.l10n.attendanceTuRolNoRegistraAsistencia),
+      );
     }
     final open = ref.watch(myStateProvider(session.user.uid)).value?.abierta;
-    final next = open == true ? 'salida' : 'entrada';
+    final next = open == true
+        ? context.l10n.scanNextOut
+        : context.l10n.scanNextIn;
 
     return Stack(
       fit: StackFit.expand,
@@ -109,17 +114,15 @@ class _QrScanScreenState extends ConsumerState<QrScanScreen> {
           controller: _scanner,
           onDetect: (c) => _onDetect(c, session),
           errorBuilder: (context, error) => Center(
-            child: Text('No se pudo usar la cámara: ${error.errorCode.name}'),
+            child: Text(
+              context.l10n.attendanceNoSePudoUsar(error.errorCode.name),
+            ),
           ),
         ),
         if (_result == null)
           Align(
             alignment: Alignment.bottomCenter,
-            child: _Hint(
-              'Escanea el QR de asistencia. Se registrará tu $next '
-              'automáticamente. Tu ubicación se toma solo en este momento, '
-              'para comprobar que estás en el restaurante.',
-            ),
+            child: _Hint(context.l10n.scanHint(next)),
           )
         else
           _ResultPanel(
@@ -178,8 +181,8 @@ class _ResultPanel extends StatelessWidget {
     final ok = result.success;
     final color = ok ? Colors.green.shade700 : Colors.red.shade700;
     final title = ok
-        ? '${result.type!.label} registrada'
-        : 'No se pudo registrar';
+        ? context.l10n.scanRecorded(result.type!.label)
+        : context.l10n.attendanceNoSePudoRegistrar;
     final detail = ok ? LimaTime.formatDateTime(result.at!) : result.message;
     return ColoredBox(
       color: color.withValues(alpha: 0.94),
@@ -218,7 +221,7 @@ class _ResultPanel extends StatelessWidget {
                     FilledButton(
                       key: const ValueKey('scan-retry'),
                       onPressed: onRetry,
-                      child: const Text('Reintentar'),
+                      child: Text(context.l10n.commonRetry),
                     ),
                     if (onSettings != null)
                       OutlinedButton(
@@ -227,7 +230,7 @@ class _ResultPanel extends StatelessWidget {
                           foregroundColor: Colors.white,
                         ),
                         onPressed: onSettings,
-                        child: const Text('Abrir ajustes'),
+                        child: Text(context.l10n.attendanceAbrirAjustes),
                       ),
                     if (result.lowPrecision)
                       OutlinedButton(
@@ -236,7 +239,9 @@ class _ResultPanel extends StatelessWidget {
                           foregroundColor: Colors.white,
                         ),
                         onPressed: onAcceptImprecise,
-                        child: const Text('Registrar pendiente de revisión'),
+                        child: Text(
+                          context.l10n.attendanceRegistrarPendienteDeRevision,
+                        ),
                       ),
                     TextButton(
                       key: const ValueKey('scan-cancel'),
@@ -244,7 +249,7 @@ class _ResultPanel extends StatelessWidget {
                         foregroundColor: Colors.white,
                       ),
                       onPressed: onCancel,
-                      child: const Text('Cancelar'),
+                      child: Text(context.l10n.commonCancel),
                     ),
                   ],
                 ),

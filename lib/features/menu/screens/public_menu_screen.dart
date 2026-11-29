@@ -1,12 +1,19 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../core/format/money.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/brand_mark.dart';
 import '../../../core/widgets/motion.dart';
 import '../../../core/widgets/ui_kit.dart';
+import '../../business/controllers/business_providers.dart';
+import '../../business/widgets/public_page_shell.dart';
+import '../../../core/routing/app_routes.dart';
 import '../models/dish.dart';
 import '../widgets/dish_image.dart';
 import '../widgets/menu_async_view.dart';
+import '../../../core/l10n/l10n.dart';
 
 /// Carta pública (sin login, carrito ni pedidos): encabezado azul marino,
 /// filtros por categoría y platos con fotografía, como en la referencia.
@@ -21,20 +28,27 @@ class _PublicMenuScreenState extends State<PublicMenuScreen> {
   String? _categoryId; // null = Todos
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    backgroundColor: AppColors.surface,
-    body: Column(
+  Widget build(BuildContext context) => PublicPageShell(
+    current: AppRoute.publicMenu,
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const _Hero(),
-        Expanded(
+        ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 240),
           child: MenuAsyncView(
+            expand: false,
             builder: (catalog) {
               final categories = catalog.categories
                   .where((c) => c.active)
                   .toList();
               if (categories.isEmpty) {
-                return const Center(
-                  child: Text('Aún no hay categorías en la carta.'),
+                return Padding(
+                  padding: const EdgeInsets.all(48),
+                  child: Center(
+                    child: Text(context.l10n.menuAunNoHayCategorias),
+                  ),
                 );
               }
               final selected = categories.any((c) => c.id == _categoryId)
@@ -47,61 +61,68 @@ class _PublicMenuScreenState extends State<PublicMenuScreen> {
                 alignment: Alignment.topCenter,
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 1100),
-                  child: ListView(
+                  child: Padding(
                     padding: const EdgeInsets.all(16),
-                    children: [
-                      SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: Row(
-                          children: [
-                            FilterPill(
-                              label: 'Todos',
-                              selected: selected == null,
-                              onTap: () => setState(() => _categoryId = null),
-                            ),
-                            for (final c in categories) ...[
-                              const SizedBox(width: 8),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: Row(
+                            children: [
                               FilterPill(
-                                label: c.name,
-                                selected: selected == c.id,
-                                onTap: () => setState(() => _categoryId = c.id),
+                                label: context.l10n.attendanceTodos,
+                                selected: selected == null,
+                                onTap: () => setState(() => _categoryId = null),
                               ),
-                            ],
-                          ],
-                        ),
-                      ),
-                      for (final category in shown) ...[
-                        Padding(
-                          padding: const EdgeInsets.only(top: 24, bottom: 8),
-                          child: Text(
-                            category.name,
-                            style: Theme.of(context).textTheme.titleLarge
-                                ?.copyWith(fontWeight: FontWeight.w800),
-                          ),
-                        ),
-                        if (catalog.dishesFor(category.id).isEmpty)
-                          Text(
-                            'Próximamente encontrarás platos en esta categoría.',
-                            style: TextStyle(color: AppColors.inkMuted),
-                          ),
-                        LayoutBuilder(
-                          builder: (context, c) {
-                            final cols = c.maxWidth >= 760 ? 2 : 1;
-                            final w = (c.maxWidth - 16 * (cols - 1)) / cols;
-                            return Wrap(
-                              spacing: 16,
-                              runSpacing: 12,
-                              children: [
-                                for (final (i, dish) in _availableFirst(
-                                  catalog.dishesFor(category.id),
-                                ).indexed)
-                                  SizedBox(width: w, child: _DishRow(dish, i)),
+                              for (final c in categories) ...[
+                                const SizedBox(width: 8),
+                                FilterPill(
+                                  label: c.name,
+                                  selected: selected == c.id,
+                                  onTap: () =>
+                                      setState(() => _categoryId = c.id),
+                                ),
                               ],
-                            );
-                          },
+                            ],
+                          ),
                         ),
+                        for (final category in shown) ...[
+                          Padding(
+                            padding: const EdgeInsets.only(top: 24, bottom: 8),
+                            child: Text(
+                              category.name,
+                              style: Theme.of(context).textTheme.titleLarge
+                                  ?.copyWith(fontWeight: FontWeight.w800),
+                            ),
+                          ),
+                          if (catalog.dishesFor(category.id).isEmpty)
+                            Text(
+                              context.l10n.menuProximamenteEncontrarasPlatosEn,
+                              style: TextStyle(color: AppColors.inkMuted),
+                            ),
+                          LayoutBuilder(
+                            builder: (context, c) {
+                              final cols = c.maxWidth >= 760 ? 2 : 1;
+                              final w = (c.maxWidth - 16 * (cols - 1)) / cols;
+                              return Wrap(
+                                spacing: 16,
+                                runSpacing: 12,
+                                children: [
+                                  for (final (i, dish) in _availableFirst(
+                                    catalog.dishesFor(category.id),
+                                  ).indexed)
+                                    SizedBox(
+                                      width: w,
+                                      child: _DishRow(dish, i),
+                                    ),
+                                ],
+                              );
+                            },
+                          ),
+                        ],
                       ],
-                    ],
+                    ),
                   ),
                 ),
               );
@@ -119,37 +140,50 @@ List<Dish> _availableFirst(List<Dish> dishes) => [
   ...dishes.where((d) => !d.available),
 ];
 
-class _Hero extends StatelessWidget {
+class _Hero extends ConsumerWidget {
   const _Hero();
 
   @override
-  Widget build(BuildContext context) => BrandBackdrop(
-    child: SafeArea(
-      bottom: false,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(24, 20, 24, 28),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const BrandWordmark(size: 22),
-            const SizedBox(height: 28),
-            Text(
-              'Nuestra Carta',
-              style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                color: AppColors.white,
-                fontWeight: FontWeight.w800,
+  Widget build(BuildContext context, WidgetRef ref) {
+    final description =
+        ref.watch(businessProfileProvider).value?.description ?? '';
+    return BrandBackdrop(
+      child: SafeArea(
+        bottom: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(24, 28, 24, 28),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                context.l10n.menuNuestraCarta,
+                style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                  color: AppColors.white,
+                  fontWeight: FontWeight.w800,
+                ),
               ),
-            ),
-            const SizedBox(height: 4),
-            const Text(
-              'Disfruta el mejor sabor en La Granja Azul',
-              style: TextStyle(color: Colors.white70),
-            ),
-          ],
+              const SizedBox(height: 4),
+              Text(
+                context.l10n.menuDisfrutaElMejorSabor,
+                style: TextStyle(color: Colors.white70),
+              ),
+              if (description.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 640),
+                  child: Text(
+                    description,
+                    key: const ValueKey('hero-description'),
+                    style: const TextStyle(color: Colors.white70, height: 1.4),
+                  ),
+                ),
+              ],
+            ],
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 class _DishRow extends StatelessWidget {
@@ -210,14 +244,16 @@ class _DishRow extends StatelessWidget {
                           crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
                             Text(
-                              'S/ ${dish.price.toStringAsFixed(2)}',
+                              context.moneyValue(dish.price),
                               style: text.titleMedium?.copyWith(
                                 color: AppColors.blue,
                                 fontWeight: FontWeight.w800,
                               ),
                             ),
                             StatusPill(
-                              dish.available ? 'Disponible' : 'No disponible',
+                              dish.available
+                                  ? context.l10n.menuDisponible
+                                  : context.l10n.menuNoDisponible,
                               tone: dish.available
                                   ? StatusTone.success
                                   : StatusTone.neutral,
@@ -280,14 +316,16 @@ class _DishDetail extends StatelessWidget {
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         Text(
-                          'S/ ${dish.price.toStringAsFixed(2)}',
+                          context.moneyValue(dish.price),
                           style: text.titleLarge?.copyWith(
                             color: AppColors.blue,
                             fontWeight: FontWeight.w800,
                           ),
                         ),
                         StatusPill(
-                          dish.available ? 'Disponible' : 'No disponible',
+                          dish.available
+                              ? context.l10n.menuDisponible
+                              : context.l10n.menuNoDisponible,
                           tone: dish.available
                               ? StatusTone.success
                               : StatusTone.neutral,
@@ -301,7 +339,7 @@ class _DishDetail extends StatelessWidget {
                       alignment: Alignment.centerRight,
                       child: TextButton(
                         onPressed: () => Navigator.pop(context),
-                        child: const Text('Cerrar'),
+                        child: Text(context.l10n.attendanceCerrar),
                       ),
                     ),
                   ],

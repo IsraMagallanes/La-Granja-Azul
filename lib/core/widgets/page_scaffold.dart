@@ -42,11 +42,14 @@ class SectionHeader extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            title,
-            style: text.headlineSmall?.copyWith(
-              color: AppColors.heading,
-              fontWeight: FontWeight.w800,
+          Semantics(
+            header: true,
+            child: Text(
+              title,
+              style: text.headlineSmall?.copyWith(
+                color: AppColors.heading,
+                fontWeight: FontWeight.w800,
+              ),
             ),
           ),
           if (subtitle != null)
@@ -94,7 +97,9 @@ class StateMessage extends StatelessWidget {
                   color: AppColors.blueMist,
                   border: Border.all(color: AppColors.blueSoft, width: 8),
                 ),
-                child: Icon(icon, size: 38, color: AppColors.blue),
+                child: ExcludeSemantics(
+                  child: Icon(icon, size: 38, color: AppColors.blue),
+                ),
               ),
               const SizedBox(height: 16),
               Text(
@@ -118,6 +123,45 @@ class StateMessage extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Título de pantalla con sus acciones: en fila cuando hay espacio y en
+/// columna (acciones que saltan de línea) en celulares o con texto grande.
+class HeaderWithActions extends StatelessWidget {
+  const HeaderWithActions({
+    super.key,
+    required this.header,
+    required this.actions,
+  });
+
+  final Widget header;
+  final List<Widget> actions;
+
+  @override
+  Widget build(BuildContext context) {
+    if (actions.isEmpty) return header;
+    final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+    return LayoutBuilder(
+      builder: (context, box) {
+        if (box.maxWidth < 560 || scale > 1.3) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              header,
+              Wrap(spacing: 8, runSpacing: 8, children: actions),
+              const SizedBox(height: 12),
+            ],
+          );
+        }
+        return Row(
+          children: [
+            Expanded(child: header),
+            for (final a in actions) ...[a, const SizedBox(width: 8)],
+          ],
+        );
+      },
     );
   }
 }

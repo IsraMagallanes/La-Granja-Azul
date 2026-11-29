@@ -5,6 +5,7 @@ import '../../audit/models/audit_entry.dart';
 import '../../users/models/app_user.dart';
 import '../models/utensil_models.dart';
 import 'utensil_repository.dart';
+import '../../../core/l10n/current_l10n.dart';
 
 class FirestoreUtensilRepository implements UtensilRepository {
   FirestoreUtensilRepository(this._db);
@@ -14,6 +15,7 @@ class FirestoreUtensilRepository implements UtensilRepository {
   static const _assignments = 'asignacionesUtensilios';
   static const _moves = 'movimientosUtensilios';
   static const _costs = 'costosUtensilios';
+  static const _barcodes = 'codigosBarrasUtensilios';
   static const _audit = 'auditoria';
   static const _waiters = 'directorioMeseros';
 
@@ -108,14 +110,26 @@ class FirestoreUtensilRepository implements UtensilRepository {
     required int minStock,
     required bool active,
     int? newUnitCost,
+    String? barcode,
   }) => _db.runTransaction((tx) async {
     final ref = _db.collection(_utensils).doc(id);
     final auditRef = _db.collection(_audit).doc();
     final current = id == null ? null : (await tx.get(ref)).data();
     if (id != null && current == null) {
-      throw const AppFailure('El utensilio ya no existe.');
+      throw AppFailure(currentL10n.msgUtensilElUtensilioYaNo);
+    }
+    // Código de barras: el índice es propio de utensilios y el código es único.
+    final code = (barcode ?? '').isEmpty ? null : barcode;
+    final oldCode = current?['codigoBarras'] as String?;
+    final codeChanged = code != oldCode;
+    if (codeChanged && code != null) {
+      final owner = (await tx.get(_db.collection(_barcodes).doc(code))).data();
+      if (owner != null) {
+        throw AppFailure(currentL10n.utensilCodigoDuplicado);
+      }
     }
     final changed = <String>[];
+    if (codeChanged) changed.add('codigoBarras');
     if (current == null || current['nombre'] != name) changed.add('nombre');
     if (current == null || current['stockMinimo'] != minStock) {
       changed.add('stockMinimo');
@@ -146,8 +160,18 @@ class FirestoreUtensilRepository implements UtensilRepository {
       'campos': changed,
       'creadoEn': FieldValue.serverTimestamp(),
     });
+    if (codeChanged) {
+      if (oldCode != null) tx.delete(_db.collection(_barcodes).doc(oldCode));
+      if (code != null) {
+        tx.set(_db.collection(_barcodes).doc(code), {
+          'utensilioId': ref.id,
+          'creadoEn': FieldValue.serverTimestamp(),
+        });
+      }
+    }
     if (current == null) {
       tx.set(ref, {
+        'codigoBarras': ?code,
         'nombre': name,
         'disponible': 0,
         'enUso': 0,
@@ -160,6 +184,7 @@ class FirestoreUtensilRepository implements UtensilRepository {
       });
     } else {
       tx.update(ref, {
+        if (codeChanged) 'codigoBarras': code ?? FieldValue.delete(),
         'nombre': name,
         'stockMinimo': minStock,
         'activo': active,
@@ -169,6 +194,11 @@ class FirestoreUtensilRepository implements UtensilRepository {
       });
     }
   });
+
+  @override
+  Future<String?> utensilIdForBarcode(String code) async =>
+      (await _db.collection(_barcodes).doc(code).get()).data()?['utensilioId']
+          as String?;
 
   @override
   Future<void> registerMovement(
@@ -182,8 +212,10 @@ class FirestoreUtensilRepository implements UtensilRepository {
   }) => _db.runTransaction((tx) async {
     final ref = _db.collection(_utensils).doc(utensilId);
     final u = Utensil.tryParse(utensilId, (await tx.get(ref)).data() ?? {});
-    if (u == null) throw const AppFailure('El utensilio ya no existe.');
-    if (!u.active) throw const AppFailure('El utensilio está desactivado.');
+    if (u == null) throw AppFailure(currentL10n.msgUtensilElUtensilioYaNo);
+    if (!u.active) {
+      throw AppFailure(currentL10n.msgUtensilElUtensilioEstaDesactivado);
+    }
     final assignmentRef = waiter == null
         ? null
         : _db
@@ -218,12 +250,12 @@ class FirestoreUtensilRepository implements UtensilRepository {
     final available = u.available + dAvailable;
     final inUse = u.inUse + dInUse;
     if (available < 0) {
-      throw AppFailure('No hay suficientes disponibles (${u.available}).');
+      throw AppFailure(
+        currentL10n.msgUtensilNoHaySuficientesDisponibles(u.available),
+      );
     }
     if (kind.toWaiter && held + dInUse < 0) {
-      throw AppFailure(
-        'Esa persona solo tiene $held en uso de este utensilio.',
-      );
+      throw AppFailure(currentL10n.msgUtensilEsaPersonaSoloTiene(held));
     }
     final move = _db.collection(_moves).doc();
     tx.set(move, {

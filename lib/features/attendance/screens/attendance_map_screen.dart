@@ -16,6 +16,8 @@ import '../controllers/attendance_providers.dart';
 import '../models/attendance_models.dart';
 import '../models/location_models.dart';
 import '../services/map_points.dart';
+import '../../../core/l10n/l10n.dart';
+import '../../../core/l10n/current_l10n.dart';
 
 /// User-Agent propio exigido por la política de uso de tiles de OpenStreetMap.
 const mapUserAgentPackage = 'pe.rgkingenieros.granja_azul';
@@ -217,7 +219,7 @@ class _MapView extends StatelessWidget {
                       width: 44,
                       height: 44,
                       child: Tooltip(
-                        message: 'Restaurante',
+                        message: context.l10n.attendanceRestaurante,
                         child: Icon(
                           Icons.storefront,
                           size: 34,
@@ -230,22 +232,32 @@ class _MapView extends StatelessWidget {
                       point: LatLng(p.location.lat, p.location.lon),
                       width: 40,
                       height: 40,
-                      child: GestureDetector(
-                        key: ValueKey('pin-${p.key}'),
+                      child: Semantics(
+                        button: true,
+                        selected: p == selected,
+                        label:
+                            '${p.type.label}: ${LimaTime.formatDateTime(p.at)}',
+                        excludeSemantics: true,
                         onTap: () => onSelect(p),
-                        child: Icon(
-                          p.type == PunchType.entrada
-                              ? Icons.location_on
-                              : Icons.logout,
-                          size: p == selected ? 42 : 34,
-                          color: statusColor(p.location.estado),
+                        child: GestureDetector(
+                          key: ValueKey('pin-${p.key}'),
+                          onTap: () => onSelect(p),
+                          child: Icon(
+                            p.type == PunchType.entrada
+                                ? Icons.location_on
+                                : Icons.logout,
+                            size: p == selected ? 42 : 34,
+                            color: statusColor(p.location.estado),
+                          ),
                         ),
                       ),
                     ),
                 ],
               ),
-              const RichAttributionWidget(
-                attributions: [TextSourceAttribution('© OpenStreetMap')],
+              RichAttributionWidget(
+                attributions: [
+                  TextSourceAttribution(context.l10n.attendanceOpenstreetmap),
+                ],
               ),
             ],
           ),
@@ -265,7 +277,7 @@ class _MapView extends StatelessWidget {
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: Text(
-                  'Última ubicación registrada, no es tiempo real',
+                  context.l10n.attendanceUltimaUbicacionRegistradaNo,
                   style: TextStyle(fontSize: 12, color: AppColors.inkMuted),
                 ),
               ),
@@ -281,9 +293,8 @@ class _MapView extends StatelessWidget {
                     color: AppColors.surface,
                     borderRadius: BorderRadius.circular(12),
                   ),
-                  child: const Text(
-                    'Configura la ubicación del restaurante (pestaña '
-                    '«Ubicación») para validar la asistencia.',
+                  child: Text(
+                    context.l10n.attendanceConfiguraLaUbicacionDel,
                     textAlign: TextAlign.center,
                   ),
                 ),
@@ -307,7 +318,7 @@ class _MapView extends StatelessWidget {
 }
 
 String _name(Map<String, StaffMember> staff, String uid) =>
-    staff[uid]?.nombreCompleto ?? 'Trabajador';
+    staff[uid]?.nombreCompleto ?? currentL10n.attendanceTrabajador;
 
 class _PointCard extends StatelessWidget {
   const _PointCard({
@@ -323,7 +334,7 @@ class _PointCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = point.location;
-    final name = member?.nombreCompleto ?? 'Trabajador';
+    final name = member?.nombreCompleto ?? currentL10n.attendanceTrabajador;
     return Material(
       key: const ValueKey('point-card'),
       elevation: 4,
@@ -354,15 +365,23 @@ class _PointCard extends StatelessWidget {
                   Text(
                     '${point.type.label}: ${LimaTime.formatDateTime(point.at)}',
                   ),
-                  Text('Distancia al restaurante: ${l.distanciaM.round()} m'),
-                  Text('Precisión del GPS: ±${l.precisionM.round()} m'),
+                  Text(
+                    context.l10n.attendanceDistanciaAlRestauranteM(
+                      l.distanciaM.round(),
+                    ),
+                  ),
+                  Text(
+                    context.l10n.attendancePrecisionDelGpsM(
+                      l.precisionM.round(),
+                    ),
+                  ),
                   const SizedBox(height: 6),
                   StatusPill(l.estado.label, tone: statusTone(l.estado)),
                 ],
               ),
             ),
             IconButton(
-              tooltip: 'Cerrar',
+              tooltip: context.l10n.attendanceCerrar,
               onPressed: onClose,
               icon: const Icon(Icons.close),
             ),
@@ -417,9 +436,9 @@ class _SidePanel extends ConsumerWidget {
               TabBar(
                 onTap: onTab,
                 tabs: [
-                  Tab(text: 'Activos (${active.length})'),
-                  const Tab(text: 'Historial'),
-                  const Tab(text: 'Ubicación'),
+                  Tab(text: context.l10n.attendanceActivos(active.length)),
+                  Tab(text: context.l10n.attendanceHistorial),
+                  Tab(text: context.l10n.attendanceUbicacion),
                 ],
               ),
               Expanded(
@@ -501,8 +520,11 @@ class _PointList extends StatelessWidget {
           ),
           title: Text(_name(staff, p.uid)),
           subtitle: Text(
-            '${p.type.label} · ${LimaTime.formatDateTime(p.at)} · '
-            '${p.location.distanciaM.round()} m',
+            context.l10n.attendanceM(
+              p.type.label,
+              LimaTime.formatDateTime(p.at),
+              p.location.distanciaM.round(),
+            ),
           ),
           trailing: StatusPill(
             p.location.estado.label,
@@ -556,12 +578,15 @@ class _Filters extends StatelessWidget {
               key: const ValueKey('filter-worker'),
               isExpanded: true,
               initialValue: filter.uid,
-              decoration: const InputDecoration(
-                labelText: 'Trabajador',
+              decoration: InputDecoration(
+                labelText: context.l10n.attendanceTrabajador,
                 isDense: true,
               ),
               items: [
-                const DropdownMenuItem(value: null, child: Text('Todos')),
+                DropdownMenuItem(
+                  value: null,
+                  child: Text(context.l10n.attendanceTodos),
+                ),
                 for (final m in members)
                   DropdownMenuItem(
                     value: m.uid,
@@ -580,19 +605,22 @@ class _Filters extends StatelessWidget {
               key: const ValueKey('filter-type'),
               isExpanded: true,
               initialValue: filter.type,
-              decoration: const InputDecoration(
-                labelText: 'Marcación',
+              decoration: InputDecoration(
+                labelText: context.l10n.attendanceMarcacion,
                 isDense: true,
               ),
-              items: const [
-                DropdownMenuItem(value: null, child: Text('Todas')),
+              items: [
+                DropdownMenuItem(
+                  value: null,
+                  child: Text(context.l10n.attendanceTodas),
+                ),
                 DropdownMenuItem(
                   value: PunchType.entrada,
-                  child: Text('Entrada'),
+                  child: Text(context.l10n.attendanceEntrada),
                 ),
                 DropdownMenuItem(
                   value: PunchType.salida,
-                  child: Text('Salida'),
+                  child: Text(context.l10n.attendanceSalida),
                 ),
               ],
               onChanged: (v) => onChange(_with(type: () => v)),
@@ -604,12 +632,15 @@ class _Filters extends StatelessWidget {
               key: const ValueKey('filter-status'),
               isExpanded: true,
               initialValue: filter.status,
-              decoration: const InputDecoration(
-                labelText: 'Estado',
+              decoration: InputDecoration(
+                labelText: context.l10n.adminEstado,
                 isDense: true,
               ),
               items: [
-                const DropdownMenuItem(value: null, child: Text('Todos')),
+                DropdownMenuItem(
+                  value: null,
+                  child: Text(context.l10n.attendanceTodos),
+                ),
                 for (final s in LocationStatus.values)
                   DropdownMenuItem(value: s, child: Text(s.label)),
               ],
@@ -620,7 +651,9 @@ class _Filters extends StatelessWidget {
             key: const ValueKey('filter-date'),
             icon: const Icon(Icons.calendar_today, size: 16),
             label: Text(
-              filter.from == null ? 'Fecha' : LimaTime.dateKey(filter.from!),
+              filter.from == null
+                  ? context.l10n.attendanceFecha
+                  : LimaTime.dateKey(filter.from!),
             ),
             onPressed: () async {
               final today = LimaTime.wall(DateTime.now());
@@ -648,7 +681,7 @@ class _Filters extends StatelessWidget {
             TextButton(
               onPressed: () =>
                   onChange(_with(from: () => null, to: () => null)),
-              child: const Text('Todas las fechas'),
+              child: Text(context.l10n.attendanceTodasLasFechas),
             ),
         ],
       ),
@@ -719,7 +752,8 @@ class _ConfigPanelState extends ConsumerState<_ConfigPanel> {
               radioM: radio!,
             ),
           );
-      _toast('Ubicación guardada.');
+      if (!mounted) return;
+      _toast(context.l10n.attendanceUbicacionGuardada);
     } catch (e) {
       _toast(ErrorMapper.map(e).message);
     } finally {
@@ -734,20 +768,20 @@ class _ConfigPanelState extends ConsumerState<_ConfigPanel> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Depurar ubicaciones'),
-        content: const Text(
-          'Se borrarán las coordenadas de las marcaciones de hace más de '
-          '${LocationRetention.days} días. Los registros de asistencia se '
-          'conservan. No se puede deshacer.',
+        title: Text(context.l10n.attendanceDepurarUbicaciones),
+        content: Text(
+          context.l10n.attendanceSeBorraranLasCoordenadas(
+            LocationRetention.days,
+          ),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancelar'),
+            child: Text(context.l10n.commonCancel),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Depurar'),
+            child: Text(context.l10n.attendanceDepurar),
           ),
         ],
       ),
@@ -758,7 +792,8 @@ class _ConfigPanelState extends ConsumerState<_ConfigPanel> {
       final n = await ref
           .read(attendanceAdminRepositoryProvider)
           .purgeLocationsBefore(cutoff);
-      _toast('Se depuraron $n registros.');
+      if (!mounted) return;
+      _toast(context.l10n.attendanceSeDepuraronRegistros(n));
     } catch (e) {
       _toast(ErrorMapper.map(e).message);
     } finally {
@@ -778,13 +813,12 @@ class _ConfigPanelState extends ConsumerState<_ConfigPanel> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          'Ubicación oficial del restaurante',
+          context.l10n.attendanceUbicacionOficialDelRestaurante,
           style: Theme.of(context).textTheme.titleMedium,
         ),
         const SizedBox(height: 6),
         Text(
-          'Copia las coordenadas desde un mapa (clic derecho en '
-          'openstreetmap.org). Las marcaciones se comparan con este punto.',
+          context.l10n.attendanceCopiaLasCoordenadasDesde,
           style: TextStyle(color: AppColors.inkMuted, fontSize: 13),
         ),
         const SizedBox(height: 12),
@@ -795,7 +829,9 @@ class _ConfigPanelState extends ConsumerState<_ConfigPanel> {
             decimal: true,
             signed: true,
           ),
-          decoration: const InputDecoration(labelText: 'Latitud'),
+          decoration: InputDecoration(
+            labelText: context.l10n.attendanceLatitud,
+          ),
         ),
         const SizedBox(height: 10),
         TextField(
@@ -805,14 +841,18 @@ class _ConfigPanelState extends ConsumerState<_ConfigPanel> {
             decimal: true,
             signed: true,
           ),
-          decoration: const InputDecoration(labelText: 'Longitud'),
+          decoration: InputDecoration(
+            labelText: context.l10n.attendanceLongitud,
+          ),
         ),
         const SizedBox(height: 10),
         TextField(
           key: const ValueKey('cfg-radio'),
           controller: _radio,
           keyboardType: TextInputType.number,
-          decoration: const InputDecoration(labelText: 'Radio (metros)'),
+          decoration: InputDecoration(
+            labelText: context.l10n.attendanceRadioMetros,
+          ),
         ),
         if (_error != null) ...[
           const SizedBox(height: 8),
@@ -822,21 +862,23 @@ class _ConfigPanelState extends ConsumerState<_ConfigPanel> {
         FilledButton(
           key: const ValueKey('cfg-save'),
           onPressed: _busy ? null : _save,
-          child: const Text('Guardar ubicación'),
+          child: Text(context.l10n.attendanceGuardarUbicacion),
         ),
         const Divider(height: 36),
-        Text('Privacidad', style: Theme.of(context).textTheme.titleMedium),
+        Text(
+          context.l10n.attendancePrivacidad,
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
         const SizedBox(height: 6),
         Text(
-          'La ubicación se toma solo al registrar entrada o salida, nunca en '
-          'segundo plano. Se conserva ${LocationRetention.days} días.',
+          context.l10n.attendanceLaUbicacionSeToma(LocationRetention.days),
           style: TextStyle(color: AppColors.inkMuted, fontSize: 13),
         ),
         const SizedBox(height: 10),
         OutlinedButton(
           key: const ValueKey('cfg-purge'),
           onPressed: _busy ? null : _purge,
-          child: const Text('Depurar ubicaciones antiguas'),
+          child: Text(context.l10n.attendanceDepurarUbicacionesAntiguas),
         ),
       ],
     ),

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../theme/app_colors.dart';
+import '../../core/l10n/l10n.dart';
 
 /// Separación vertical estándar entre campos de un formulario.
 const double kFieldGap = 16;
@@ -139,12 +140,9 @@ class FormRow extends StatelessWidget {
 
 /// Aviso breve sobre qué campos son obligatorios.
 class FormLegend extends StatelessWidget {
-  const FormLegend({
-    super.key,
-    this.message = 'Todos los campos son obligatorios, salvo los marcados como opcionales.',
-  });
+  const FormLegend({super.key, this.message});
 
-  final String message;
+  final String? message;
 
   @override
   Widget build(BuildContext context) => Row(
@@ -157,7 +155,7 @@ class FormLegend extends StatelessWidget {
       const SizedBox(width: 8),
       Expanded(
         child: Text(
-          message,
+          message ?? context.l10n.commonTodosLosCamposSon,
           style: Theme.of(context).textTheme.bodySmall
               ?.copyWith(color: AppColors.inkMuted),
         ),
@@ -217,25 +215,29 @@ class InfoBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final fg = danger ? AppColors.dangerFg : AppColors.blueDark;
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: danger ? AppColors.dangerBg : AppColors.blueSoft,
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(icon, size: 20, color: fg),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              message,
-              style: Theme.of(context).textTheme.bodyMedium
-                  ?.copyWith(color: fg, height: 1.4),
+    return Semantics(
+      liveRegion: danger,
+      container: true,
+      child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: danger ? AppColors.dangerBg : AppColors.blueSoft,
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            ExcludeSemantics(child: Icon(icon, size: 20, color: fg)),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                message,
+                style: Theme.of(context).textTheme.bodyMedium
+                    ?.copyWith(color: fg, height: 1.4),
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

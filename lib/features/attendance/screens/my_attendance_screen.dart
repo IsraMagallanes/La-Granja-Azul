@@ -13,6 +13,7 @@ import '../../users/models/app_user.dart';
 import '../controllers/attendance_providers.dart';
 import '../models/attendance_models.dart';
 import '../widgets/correction_request_dialog.dart';
+import '../../../core/l10n/l10n.dart';
 
 /// Mi asistencia: estado de la jornada, historial, turno y correcciones. Aquí
 /// NO se genera ningún QR: quien lo muestra (Superadmin, Admin, Cajero) lo hace
@@ -50,25 +51,28 @@ class MyAttendanceScreen extends ConsumerWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  open ? 'Jornada en curso' : 'Sin jornada abierta',
+                  open
+                      ? context.l10n.attendanceJornadaEnCurso
+                      : context.l10n.attendanceSinJornadaAbierta,
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
                 if (schedule != null)
                   Text(
-                    'Turno: ${schedule.nombre} · ${schedule.horaInicio}–${schedule.horaFin}'
-                    '${schedule.esNocturno ? ' (nocturno)' : ''}',
+                    context.l10n.attendanceShiftLine(
+                      '${schedule.nombre} · ${schedule.horaInicio}–${schedule.horaFin}',
+                      schedule.esNocturno
+                          ? context.l10n.attendanceNightSuffix
+                          : '',
+                    ),
                   ),
                 if (canScan) ...[
                   const SizedBox(height: 4),
-                  const Text(
-                    'Escanea el QR de asistencia: la app registra tu entrada '
-                    'o tu salida automáticamente según tu jornada.',
-                  ),
+                  Text(context.l10n.attendanceEscaneaElQrDe),
                   if (!session.onShift)
-                    const Padding(
+                    Padding(
                       padding: EdgeInsets.only(top: 8),
                       child: Text(
-                        'Registra tu entrada para acceder a tus módulos de trabajo.',
+                        context.l10n.attendanceRegistraTuEntradaPara,
                         style: TextStyle(fontWeight: FontWeight.w600),
                       ),
                     ),
@@ -83,13 +87,17 @@ class MyAttendanceScreen extends ConsumerWidget {
                         FilledButton.icon(
                           onPressed: () => context.go(AppRoute.scanQr.path),
                           icon: const Icon(Icons.qr_code_scanner),
-                          label: const Text('Escanear QR de asistencia'),
+                          label: Text(
+                            context.l10n.attendanceEscanearQrDeAsistencia,
+                          ),
                         ),
                       if (canGenerate)
                         OutlinedButton.icon(
                           onPressed: () => context.go(AppRoute.generateQr.path),
                           icon: const Icon(Icons.qr_code_2),
-                          label: const Text('Mostrar QR de asistencia'),
+                          label: Text(
+                            context.l10n.attendanceMostrarQrDeAsistencia,
+                          ),
                         ),
                     ],
                   ),
@@ -103,14 +111,14 @@ class MyAttendanceScreen extends ConsumerWidget {
           children: [
             Expanded(
               child: Text(
-                'Mi historial',
+                context.l10n.attendanceMiHistorial,
                 style: Theme.of(context).textTheme.titleMedium,
               ),
             ),
             TextButton.icon(
               onPressed: () => _requestCorrection(context, ref, user),
               icon: const Icon(Icons.edit_note),
-              label: const Text('Solicitar corrección'),
+              label: Text(context.l10n.attendanceSolicitarCorreccion),
             ),
           ],
         ),
@@ -118,7 +126,7 @@ class MyAttendanceScreen extends ConsumerWidget {
           loading: () => const Center(child: CircularProgressIndicator()),
           error: (e, _) => Text(ErrorMapper.map(e).message),
           data: (records) => records.isEmpty
-              ? const Text('Aún no tienes marcaciones.')
+              ? Text(context.l10n.attendanceAunNoTienesMarcaciones)
               : Column(
                   children: [for (final r in records) _RecordTile(record: r)],
                 ),
@@ -126,7 +134,7 @@ class MyAttendanceScreen extends ConsumerWidget {
         if (corrections.isNotEmpty) ...[
           const SizedBox(height: 16),
           Text(
-            'Mis solicitudes',
+            context.l10n.attendanceMisSolicitudes,
             style: Theme.of(context).textTheme.titleMedium,
           ),
           for (final c in corrections)
@@ -136,7 +144,7 @@ class MyAttendanceScreen extends ConsumerWidget {
               subtitle: Text(
                 c.respuesta == null
                     ? c.motivo
-                    : '${c.motivo}\nRespuesta: ${c.respuesta}',
+                    : context.l10n.attendanceWithReply(c.motivo, c.respuesta!),
               ),
               trailing: Chip(label: Text(c.estado.label)),
             ),
@@ -153,6 +161,7 @@ class MyAttendanceScreen extends ConsumerWidget {
     final result = await CorrectionRequestDialog.show(context);
     if (result == null || !context.mounted) return;
     final messenger = ScaffoldMessenger.of(context);
+    final l10n = context.l10n;
     try {
       await ref
           .read(attendanceSelfServiceProvider)
@@ -162,9 +171,7 @@ class MyAttendanceScreen extends ConsumerWidget {
             tipo: result.tipo,
             motivo: result.motivo,
           );
-      messenger.showSnackBar(
-        const SnackBar(content: Text('Solicitud enviada.')),
-      );
+      messenger.showSnackBar(SnackBar(content: Text(l10n.forgotSentSubtitle)));
     } catch (e) {
       messenger.showSnackBar(
         SnackBar(content: Text(ErrorMapper.map(e).message)),
@@ -181,7 +188,7 @@ class _RecordTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final out = record.salida == null
-        ? 'en curso'
+        ? context.l10n.attendanceInProgress
         : LimaTime.formatTime(record.salida!);
     return ListTile(
       dense: true,

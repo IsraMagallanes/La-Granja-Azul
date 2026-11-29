@@ -10,11 +10,11 @@ import '../../../core/widgets/page_scaffold.dart';
 import '../../../core/widgets/ui_kit.dart';
 import '../../auth/controllers/auth_providers.dart';
 import '../../auth/models/session_state.dart';
-import '../../orders/models/order_item.dart';
 import '../../orders/widgets/order_async_view.dart';
 import '../controllers/cash_providers.dart';
 import '../models/cash_models.dart';
 import '../widgets/cash_dialogs.dart';
+import '../../../core/l10n/l10n.dart';
 
 /// Apertura, movimientos y cierre de la caja.
 class CashView extends ConsumerWidget {
@@ -52,7 +52,7 @@ class _OpenBoxState extends ConsumerState<_OpenBox> {
     final cents = Money.parse(_initial.text);
     if (session is! Authenticated) return;
     if (cents == null) {
-      setState(() => _error = 'Indica el fondo inicial, p. ej. 100.00.');
+      setState(() => _error = context.l10n.cashierEnterOpeningFloat);
       return;
     }
     setState(() {
@@ -73,13 +73,12 @@ class _OpenBoxState extends ConsumerState<_OpenBox> {
   @override
   Widget build(BuildContext context) => ListView(
     children: [
-      const SectionHeader(
-        title: 'Caja',
-        subtitle:
-            'La caja está cerrada. Ábrela con el efectivo del fondo inicial.',
+      SectionHeader(
+        title: context.l10n.navCashier,
+        subtitle: context.l10n.cashierLaCajaEstaCerrada,
       ),
       PanelCard(
-        title: 'Abrir caja',
+        title: context.l10n.cashierAbrirCaja,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -88,8 +87,8 @@ class _OpenBoxState extends ConsumerState<_OpenBox> {
               keyboardType: const TextInputType.numberWithOptions(
                 decimal: true,
               ),
-              decoration: const InputDecoration(
-                labelText: 'Fondo inicial en efectivo (S/)',
+              decoration: InputDecoration(
+                labelText: context.l10n.cashierFondoInicialEnEfectivoS,
               ),
             ),
             if (_error != null)
@@ -104,7 +103,7 @@ class _OpenBoxState extends ConsumerState<_OpenBox> {
             FilledButton.icon(
               icon: const Icon(Icons.lock_open),
               onPressed: _busy ? null : _open,
-              label: Text(_busy ? 'Abriendo…' : 'Abrir caja'),
+              label: Text(_busy ? 'Abriendo…' : context.l10n.cashierAbrirCaja),
             ),
           ],
         ),
@@ -131,26 +130,45 @@ class _OpenBoxPanel extends ConsumerWidget {
     final loaded = payments.hasValue && movements.hasValue;
     final opened = box.openedAt == null
         ? ''
-        : ' · desde ${LimaTime.formatDateTime(box.openedAt!)}';
+        : ' · ${context.l10n.cashierSince(LimaTime.formatDateTime(box.openedAt!))}';
     return ListView(
       children: [
         SectionHeader(
-          title: 'Caja abierta',
-          subtitle: 'Abierta por ${box.openedByName}$opened (hora de Lima).',
+          title: context.l10n.cashierCajaAbierta,
+          subtitle: context.l10n.cashierAbiertaPorHoraDe(
+            box.openedByName,
+            opened,
+          ),
         ),
         Wrap(
           spacing: 12,
           runSpacing: 12,
           children: [
             for (final (icon, label, value) in [
-              (Icons.savings, 'Fondo inicial', summary.initial),
-              (Icons.payments, 'Ventas en efectivo', summary.cashSales),
-              (Icons.credit_card, 'Tarjeta / Yape / Plin', summary.otherSales),
-              (Icons.south_west, 'Ingresos', summary.income),
-              (Icons.north_east, 'Egresos', summary.expenses),
+              (
+                Icons.savings,
+                context.l10n.cashierOpeningFloat,
+                summary.initial,
+              ),
+              (
+                Icons.payments,
+                context.l10n.cashierCashSales,
+                summary.cashSales,
+              ),
+              (
+                Icons.credit_card,
+                context.l10n.cashierOtherSalesLabel,
+                summary.otherSales,
+              ),
+              (Icons.south_west, context.l10n.cashierIncome, summary.income),
+              (
+                Icons.north_east,
+                context.l10n.cashierExpenses,
+                summary.expenses,
+              ),
               (
                 Icons.account_balance_wallet,
-                'Efectivo esperado',
+                context.l10n.cashierExpectedCash,
                 summary.expectedCash,
               ),
             ])
@@ -177,7 +195,7 @@ class _OpenBoxPanel extends ConsumerWidget {
                 builder: (_) =>
                     MovementDialog(box: box, type: MovementType.ingreso),
               ),
-              label: const Text('Registrar ingreso'),
+              label: Text(context.l10n.cashierRegistrarIngreso),
             ),
             OutlinedButton.icon(
               icon: const Icon(Icons.north_east),
@@ -187,7 +205,7 @@ class _OpenBoxPanel extends ConsumerWidget {
                 builder: (_) =>
                     MovementDialog(box: box, type: MovementType.egreso),
               ),
-              label: const Text('Registrar egreso'),
+              label: Text(context.l10n.cashierRegistrarEgreso),
             ),
             FilledButton.icon(
               icon: const Icon(Icons.lock),
@@ -202,15 +220,15 @@ class _OpenBoxPanel extends ConsumerWidget {
                       ),
                     )
                   : null,
-              label: const Text('Cerrar caja'),
+              label: Text(context.l10n.cashierCerrarCaja),
             ),
           ],
         ),
         const SizedBox(height: 16),
         PanelCard(
-          title: 'Movimientos de la caja',
+          title: context.l10n.cashierMovimientosDeLaCaja,
           child: movementList.isEmpty
-              ? const Text('Sin ingresos ni egresos registrados.')
+              ? Text(context.l10n.cashierSinIngresosNiEgresosRegistrados)
               : Column(
                   children: [
                     for (final m in movementList)

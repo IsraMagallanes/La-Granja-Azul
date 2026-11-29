@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/error/error_mapper.dart';
 import '../../../core/time/lima_time.dart';
 import '../../staff/controllers/staff_providers.dart';
+import '../../../core/l10n/l10n.dart';
 
 /// Superadmin: registro de acciones administrativas (quién, cuándo y qué
 /// campos cambiaron). No muestra motivos confidenciales ni datos personales.
@@ -17,7 +18,7 @@ class AuditScreen extends ConsumerWidget {
       loading: () => const Center(child: CircularProgressIndicator()),
       error: (e, _) => Center(child: Text(ErrorMapper.map(e).message)),
       data: (list) => list.isEmpty
-          ? const Center(child: Text('Sin actividad registrada.'))
+          ? Center(child: Text(context.l10n.auditSinActividadRegistrada))
           : ListView.separated(
               itemCount: list.length,
               separatorBuilder: (_, _) => const Divider(height: 1),

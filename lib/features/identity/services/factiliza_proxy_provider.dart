@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 
 import '../models/identity_models.dart';
 import 'identity_lookup_provider.dart';
+import '../../../core/l10n/current_l10n.dart';
 
 /// Consulta Factiliza a través del servidor intermedio propio.
 ///
@@ -28,9 +29,9 @@ class FactilizaProxyProvider implements IdentityLookupProvider {
   Future<IdentityPerson> lookup(IdentityKind kind, String number) async {
     final session = await readSessionToken();
     if (session == null) {
-      throw const IdentityLookupException(
+      throw IdentityLookupException(
         IdentityFailureKind.unauthorized,
-        'Tu sesión no permite consultar. Vuelve a iniciar sesión.',
+        currentL10n.msgIdentitySessionNotAllowed,
       );
     }
     final segment = kind == IdentityKind.dni ? 'dni' : 'cee';
@@ -44,9 +45,9 @@ class FactilizaProxyProvider implements IdentityLookupProvider {
           .get(uri, headers: {'Authorization': 'Bearer $session'})
           .timeout(timeout);
     } on TimeoutException {
-      throw _unavailable('El servicio de consulta tardó demasiado.');
+      throw _unavailable(currentL10n.msgIdentityElServicioDeConsulta2);
     } on Object {
-      throw _unavailable('No se pudo conectar con el servicio de consulta.');
+      throw _unavailable(currentL10n.msgIdentityNoSePudoConectar);
     }
     return _parse(response, kind, number);
   }
@@ -83,15 +84,15 @@ class FactilizaProxyProvider implements IdentityLookupProvider {
     final message = _text(body?['message']).toLowerCase();
     if (status == 404) throw _notFound(kind);
     if (status == 401) {
-      throw const IdentityLookupException(
+      throw IdentityLookupException(
         IdentityFailureKind.unauthorized,
-        'Tu sesión no es válida. Vuelve a iniciar sesión.',
+        currentL10n.msgIdentitySessionInvalid,
       );
     }
     if (status == 403) {
-      throw const IdentityLookupException(
+      throw IdentityLookupException(
         IdentityFailureKind.forbidden,
-        'No tienes permiso para consultar documentos (solo Admin y Superadmin).',
+        currentL10n.msgIdentityNoPermission,
       );
     }
     if (status == 402 ||
@@ -99,16 +100,16 @@ class FactilizaProxyProvider implements IdentityLookupProvider {
         message.contains('tope') ||
         message.contains('límite') ||
         message.contains('limite')) {
-      throw const IdentityLookupException(
+      throw IdentityLookupException(
         IdentityFailureKind.quota,
-        'Se alcanzó el límite de consultas del servicio.',
+        currentL10n.msgIdentityQuota,
       );
     }
     // Factiliza documenta solo 400 para errores y no distingue "no existe" de
     // otros fallos: con un cuerpo válido se informa como no encontrado y el
     // formulario sigue disponible para el registro manual.
     if (status == 400 && body != null) throw _notFound(kind);
-    throw _unavailable('El servicio de consulta no está disponible.');
+    throw _unavailable(currentL10n.msgIdentityElServicioDeConsulta);
   }
 
   static String _text(Object? value) => value is String ? value.trim() : '';
@@ -116,7 +117,7 @@ class FactilizaProxyProvider implements IdentityLookupProvider {
   static IdentityLookupException _notFound(IdentityKind kind) =>
       IdentityLookupException(
         IdentityFailureKind.notFound,
-        'No se encontró un ${kind.label} con ese número.',
+        currentL10n.msgIdentityNotFound(kind.label),
       );
 
   static IdentityLookupException _unavailable(String message) =>

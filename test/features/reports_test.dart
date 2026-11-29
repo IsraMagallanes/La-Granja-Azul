@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:granja_azul/core/time/lima_time.dart';
 import 'package:granja_azul/features/attendance/models/attendance_models.dart';
 import 'package:granja_azul/features/cashier/models/cash_models.dart';
+import 'package:granja_azul/features/cashier/models/receipt_request.dart';
 import 'package:granja_azul/features/inventory/controllers/inventory_providers.dart';
 import 'package:granja_azul/features/inventory/models/inventory_models.dart';
 import 'package:granja_azul/features/orders/models/order_item.dart';
@@ -35,6 +36,7 @@ Payment pay(
   received: total,
   change: 0,
   byName: by,
+  breakdown: {method: total},
   at: at ?? now,
 );
 
@@ -127,6 +129,44 @@ void main() {
       expect(sales.byCashier.first.name, 'Caja Ana');
       expect(sales.byCashier.first.total, 8000);
       expect(sales.peakHour, 15);
+    });
+
+    test('un pago mixto se reparte por método y no suma ingreso extra', () {
+      final r = ReportPeriod.today.range(now);
+      final mixed = Payment(
+        orderId: 'm',
+        tableId: '1',
+        boxId: 'c1',
+        total: 5000,
+        method: null,
+        received: 5000,
+        change: 0,
+        byName: 'Caja Ana',
+        breakdown: {PaymentMethod.yape: 3000, PaymentMethod.efectivo: 2000},
+        receipt: const ReceiptRequest(
+          type: ReceiptType.factura,
+          document: '20123456786',
+          businessName: 'X SAC',
+          fiscalAddress: 'Av. 1',
+        ),
+        at: now,
+      );
+      final sales = SalesReport.build(
+        [mixed, pay('a', 1000, method: PaymentMethod.efectivo)],
+        from: r.from,
+        to: r.to,
+      );
+      expect(sales.total, 6000);
+      expect(sales.count, 2);
+      expect(sales.byMethod[PaymentMethod.yape], 3000);
+      expect(sales.byMethod[PaymentMethod.efectivo], 3000);
+      expect(sales.byMethod.values.fold(0, (a, b) => a + b), sales.total);
+      expect(sales.countByMethod[PaymentMethod.efectivo], 2);
+      expect(sales.mixedPayments, hasLength(1));
+      expect(sales.mixedTotal, 5000);
+      expect(sales.receiptRequests, hasLength(1));
+      expect(sales.invoiceCount, 1);
+      expect(sales.boletaCount, 0);
     });
 
     test('sin ventas todo es cero y no hay hora pico', () {

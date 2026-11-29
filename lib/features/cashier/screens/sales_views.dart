@@ -7,19 +7,25 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/time/lima_time.dart';
 import '../../../core/widgets/page_scaffold.dart';
 import '../../../core/widgets/ui_kit.dart';
-import '../../orders/models/order_item.dart';
 import '../../orders/widgets/order_async_view.dart';
 import '../../orders/widgets/order_detail.dart';
 import '../controllers/cash_providers.dart';
 import '../models/cash_models.dart';
+import '../widgets/payment_text.dart';
+import '../../../core/l10n/l10n.dart';
+import '../../../core/l10n/current_l10n.dart';
 
 enum _Range {
-  today('Hoy'),
-  current('Caja actual'),
-  all('Todas');
+  today,
+  current,
+  all;
 
-  const _Range(this.label);
-  final String label;
+  /// Etiqueta en el idioma activo.
+  String get label => switch (this) {
+    today => currentL10n.enumRangeToday,
+    current => currentL10n.enumRangeCurrent,
+    all => currentL10n.enumRangeAll,
+  };
 }
 
 /// Ventas cobradas, con total por método de pago.
@@ -55,9 +61,9 @@ class _SalesViewState extends ConsumerState<SalesView> {
         return PageBody(
           child: ListView(
             children: [
-              const SectionHeader(
-                title: 'Ventas',
-                subtitle: 'Pedidos cobrados. Horas de Lima.',
+              SectionHeader(
+                title: context.l10n.cashierVentas,
+                subtitle: context.l10n.cashierPedidosCobradosHorasDeLima,
               ),
               Wrap(
                 spacing: 8,
@@ -79,7 +85,7 @@ class _SalesViewState extends ConsumerState<SalesView> {
                     width: 210,
                     child: StatCard(
                       icon: Icons.attach_money,
-                      label: 'Total vendido',
+                      label: context.l10n.cashierTotalVendido,
                       value: context.money(summary.totalSales),
                     ),
                   ),
@@ -87,7 +93,7 @@ class _SalesViewState extends ConsumerState<SalesView> {
                     width: 210,
                     child: StatCard(
                       icon: Icons.receipt_long,
-                      label: 'Ventas',
+                      label: context.l10n.cashierVentas,
                       value: '${summary.salesCount}',
                     ),
                   ),
@@ -98,27 +104,54 @@ class _SalesViewState extends ConsumerState<SalesView> {
                         icon: m.isCash ? Icons.payments : Icons.credit_card,
                         label: m.label,
                         value: context.money(summary.byMethod[m]!),
+                        hint: context.l10n.cashierOperaciones(
+                          summary.countByMethod[m] ?? 0,
+                        ),
                       ),
                     ),
+                  SizedBox(
+                    width: 210,
+                    child: StatCard(
+                      icon: Icons.call_split,
+                      label: context.l10n.cashierMixto,
+                      value: '${summary.mixedCount}',
+                      hint: context.l10n.cashierOperacionesMixtas,
+                    ),
+                  ),
+                  SizedBox(
+                    width: 210,
+                    child: StatCard(
+                      icon: Icons.request_page,
+                      label: context.l10n.receiptPendientesDeEmision,
+                      value:
+                          '${payments.where((p) => p.receipt != null).length}',
+                      hint: context.l10n.receiptNoEmitidosAun,
+                    ),
+                  ),
                 ],
               ),
               const SizedBox(height: 12),
               if (payments.isEmpty)
-                const StateMessage(
+                StateMessage(
                   icon: Icons.bar_chart,
-                  title: 'No hay ventas en este periodo.',
+                  title: context.l10n.cashierNoHayVentasEnEste,
                 ),
               for (final p in payments)
                 Card(
                   child: ListTile(
                     leading: Icon(Icons.receipt, color: AppColors.blue),
                     title: Text('${p.placeLabel} · ${context.money(p.total)}'),
+                    isThreeLine: p.isMixed || p.receipt != null,
                     subtitle: Text(
-                      '${p.method.label} · ${p.byName}'
-                      '${p.at == null ? '' : ' · ${LimaTime.formatDateTime(p.at!)}'}',
+                      '${p.methodLabel} · ${p.byName}'
+                      '${p.at == null ? '' : ' · ${LimaTime.formatDateTime(p.at!)}'}'
+                      '${p.isMixed ? '\n${paymentBreakdownText(context, p)}' : ''}'
+                      '${p.receipt == null ? '' : '\n${receiptSummaryText(context, p.receipt!)}'}',
                     ),
-                    trailing: p.method.isCash && p.change > 0
-                        ? Text('Vuelto ${context.money(p.change)}')
+                    trailing: p.change > 0
+                        ? Text(
+                            context.l10n.cashierVuelto(context.money(p.change)),
+                          )
                         : null,
                     onTap: () => showOrderDetail(context, p.orderId),
                   ),
@@ -142,15 +175,14 @@ class HistoryView extends ConsumerWidget {
     builder: (boxes) => PageBody(
       child: ListView(
         children: [
-          const SectionHeader(
-            title: 'Historial de cajas',
-            subtitle:
-                'Las últimas 60 cajas. Las cajas cerradas no se modifican.',
+          SectionHeader(
+            title: context.l10n.cashierHistorialDeCajas,
+            subtitle: context.l10n.cashierLasUltimas60Cajas,
           ),
           if (boxes.isEmpty)
-            const StateMessage(
+            StateMessage(
               icon: Icons.history,
-              title: 'Aún no hay cajas registradas.',
+              title: context.l10n.cashierAunNoHayCajas,
             ),
           for (final b in boxes) _BoxCard(box: b),
         ],
@@ -180,19 +212,19 @@ class _BoxCard extends StatelessWidget {
               children: [
                 Expanded(
                   child: Text(
-                    'Abierta $opened por ${box.openedByName}',
+                    context.l10n.cashierAbiertaPor(opened, box.openedByName),
                     style: const TextStyle(fontWeight: FontWeight.w800),
                   ),
                 ),
                 if (!box.closed)
-                  const StatusPill('Abierta', tone: StatusTone.info)
+                  StatusPill(context.l10n.cashierAbierta, tone: StatusTone.info)
                 else
                   StatusPill(
                     diff == 0
-                        ? 'Cuadra'
+                        ? context.l10n.cashierCuadra
                         : diff! > 0
-                        ? 'Sobran ${context.money(diff)}'
-                        : 'Faltan ${context.money(-diff)}',
+                        ? context.l10n.cashierSobran(context.money(diff))
+                        : context.l10n.cashierFaltan(context.money(-diff)),
                     tone: diff == 0 ? StatusTone.success : StatusTone.danger,
                   ),
               ],
@@ -204,14 +236,23 @@ class _BoxCard extends StatelessWidget {
               ),
               const SizedBox(height: 6),
               Text(
-                'Fondo ${context.money(box.initial)} · Efectivo ${context.money(box.cashSales ?? 0)} · '
-                'Otros ${context.money(box.otherSales ?? 0)} · Ingresos ${context.money(box.income ?? 0)} · '
-                'Egresos ${context.money(box.expenses ?? 0)} · ${box.salesCount ?? 0} ventas',
+                context.l10n.cashierFondoEfectivoOtrosIngresos(
+                  context.money(box.initial),
+                  context.money(box.cashSales ?? 0),
+                  context.money(box.otherSales ?? 0),
+                  context.money(box.income ?? 0),
+                  context.money(box.expenses ?? 0),
+                  box.salesCount ?? 0,
+                ),
               ),
               Text(
-                'Esperado ${context.money(box.expected ?? 0)} · Contado ${context.money(box.counted ?? 0)}',
+                context.l10n.cashierEsperadoContado(
+                  context.money(box.expected ?? 0),
+                  context.money(box.counted ?? 0),
+                ),
               ),
-              if (box.closeNotes.isNotEmpty) Text('Nota: ${box.closeNotes}'),
+              if (box.closeNotes.isNotEmpty)
+                Text(context.l10n.cashierNota(box.closeNotes)),
             ],
           ],
         ),

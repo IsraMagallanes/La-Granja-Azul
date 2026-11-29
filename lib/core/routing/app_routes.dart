@@ -9,6 +9,7 @@ enum AppRoute {
   // Públicas y de autenticación.
   loading('/cargando'),
   publicMenu('/carta'),
+  about('/quienes-somos'),
   login('/login'),
   forgotPassword('/recuperar'),
   accessDenied('/acceso-denegado'),

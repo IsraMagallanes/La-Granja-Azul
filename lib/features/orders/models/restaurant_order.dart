@@ -1,25 +1,36 @@
 import '../../users/models/app_user.dart';
+import '../../../core/l10n/current_l10n.dart';
 
 enum OrderStatus {
-  abierto('Abierto'),
-  registrado('Registrado'),
-  pagado('Pagado'),
-  cancelado('Cancelado');
+  abierto,
+  registrado,
+  pagado,
+  cancelado;
 
-  const OrderStatus(this.label);
-  final String label;
+  /// Etiqueta en el idioma activo.
+  String get label => switch (this) {
+    abierto => currentL10n.enumOrderStatusAbierto,
+    registrado => currentL10n.enumOrderStatusRegistrado,
+    pagado => currentL10n.enumOrderStatusPagado,
+    cancelado => currentL10n.enumOrderStatusCancelado,
+  };
 }
 
 /// Avance de un pedido registrado en la cocina. Un pedido registrado antes de
 /// la Fase 5 (sin el campo) cuenta como pendiente.
 enum KitchenStatus {
-  pendiente('Pendiente'),
-  preparando('En preparación'),
-  listo('Listo'),
-  entregado('Entregado');
+  pendiente,
+  preparando,
+  listo,
+  entregado;
 
-  const KitchenStatus(this.label);
-  final String label;
+  /// Etiqueta en el idioma activo.
+  String get label => switch (this) {
+    pendiente => currentL10n.enumKitchenStatusPendiente,
+    preparando => currentL10n.enumKitchenStatusPreparando,
+    listo => currentL10n.enumKitchenStatusListo,
+    entregado => currentL10n.enumKitchenStatusEntregado,
+  };
 
   /// El único estado al que se puede pasar desde este (null si ya terminó).
   KitchenStatus? get next => switch (this) {
@@ -32,12 +43,16 @@ enum KitchenStatus {
 
 /// Dónde se atiende el pedido. Los pedidos antiguos (sin `tipo`) son de mesa.
 enum OrderKind {
-  mesa('Mesa'),
-  sinMesa('Pedido sin mesa'),
-  paraLlevar('Para llevar');
+  mesa,
+  sinMesa,
+  paraLlevar;
 
-  const OrderKind(this.label);
-  final String label;
+  /// Etiqueta en el idioma activo.
+  String get label => switch (this) {
+    mesa => currentL10n.enumOrderKindMesa,
+    sinMesa => currentL10n.enumOrderKindSinMesa,
+    paraLlevar => currentL10n.enumOrderKindParaLlevar,
+  };
 
   /// Solo los pedidos de mesa ocupan y liberan una mesa.
   bool get hasTable => this == mesa;
@@ -98,7 +113,8 @@ class RestaurantOrder {
   bool get editable => status == OrderStatus.abierto;
 
   /// «Mesa 4», «Pedido sin mesa» o «Para llevar», para listados y detalles.
-  String get placeLabel => kind.hasTable ? 'Mesa $tableId' : kind.label;
+  String get placeLabel =>
+      kind.hasTable ? currentL10n.tableMesa(tableId) : kind.label;
   factory RestaurantOrder.fromMap(String id, Map<String, dynamic> d) =>
       RestaurantOrder(
         id: id,

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../theme/app_colors.dart';
 import 'brand_mark.dart';
 import 'motion.dart';
+import '../../core/l10n/l10n.dart';
 
 /// Marco de las pantallas de acceso (inicio de sesión, recuperación…).
 ///
@@ -239,8 +240,7 @@ class _HeroPanel extends StatelessWidget {
                     ),
                     const SizedBox(height: 14),
                     Text(
-                      'Mesas, pedidos, cocina, caja e inventario con '
-                      'el equipo de La Granja Azul.',
+                      context.l10n.commonMesasPedidosCocinaCaja,
                       style: Theme.of(context).textTheme.bodyLarge?.copyWith(
                         color: AppColors.white.withValues(alpha: .78),
                         height: 1.45,

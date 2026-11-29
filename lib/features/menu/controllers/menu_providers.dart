@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rxdart/rxdart.dart';
 
 import '../models/dish.dart';
+import '../models/menu_cache_status.dart';
 import '../models/menu_category.dart';
 import '../repositories/dish_photo_repository.dart';
 import '../repositories/menu_repository.dart';
@@ -55,3 +56,10 @@ final menuCatalogProvider = StreamProvider.autoDispose<MenuCatalog>((ref) {
     MenuCatalog.new,
   );
 }, retry: (_, _) => null);
+
+/// De dónde salen los datos de la carta que se muestran (Firestore o la copia
+/// guardada en SQLite). `main.dart` lo conecta a `CachedMenuRepository`; sin
+/// caché (pruebas) siempre es «desconocido» y no se muestra ningún aviso.
+final menuCacheStatusProvider = StreamProvider.autoDispose<MenuCacheStatus>(
+  (ref) => Stream.value(MenuCacheStatus.unknown),
+);

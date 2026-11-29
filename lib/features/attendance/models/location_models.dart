@@ -2,6 +2,8 @@ import 'dart:math' as math;
 
 import 'package:equatable/equatable.dart';
 
+import '../../../core/l10n/current_l10n.dart';
+
 DateTime? _date(Object? raw) {
   if (raw is DateTime) return raw;
   if (raw == null) return null;
@@ -17,14 +19,20 @@ double? _num(Object? raw) => raw is num ? raw.toDouble() : null;
 
 /// Resultado de validar una ubicación de asistencia.
 enum LocationStatus {
-  dentro('dentro', 'Dentro del radio'),
-  fuera('fuera', 'Fuera del radio'),
-  precision('precision', 'Precisión insuficiente');
+  dentro('dentro'),
+  fuera('fuera'),
+  precision('precision');
 
-  const LocationStatus(this.value, this.label);
+  const LocationStatus(this.value);
 
   final String value;
-  final String label;
+
+  /// Etiqueta en el idioma activo.
+  String get label => switch (this) {
+    dentro => currentL10n.enumLocationStatusDentro,
+    fuera => currentL10n.enumLocationStatusFuera,
+    precision => currentL10n.enumLocationStatusPrecision,
+  };
 
   static LocationStatus? tryParse(Object? raw) {
     for (final s in values) {
@@ -88,13 +96,13 @@ class AttendanceLocationConfig extends Equatable {
     required int? radioM,
   }) {
     if (latitud == null || latitud < -80 || latitud > 80) {
-      return 'La latitud debe estar entre -80 y 80.';
+      return currentL10n.msgAttendanceLaLatitudDebeEstar;
     }
     if (longitud == null || longitud < -180 || longitud > 180) {
-      return 'La longitud debe estar entre -180 y 180.';
+      return currentL10n.msgAttendanceLaLongitudDebeEstar;
     }
     if (radioM == null || radioM < minRadioM || radioM > maxRadioM) {
-      return 'El radio debe estar entre $minRadioM y $maxRadioM metros.';
+      return currentL10n.msgAttendanceElRadioDebeEstar(minRadioM, maxRadioM);
     }
     return null;
   }

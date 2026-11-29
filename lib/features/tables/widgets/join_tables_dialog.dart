@@ -8,6 +8,7 @@ import '../../auth/models/session_state.dart';
 import '../controllers/table_providers.dart';
 import '../models/restaurant_table.dart';
 import '../services/table_service.dart';
+import '../../../core/l10n/l10n.dart';
 
 /// Elige las mesas que forman un grupo. Solo se ofrecen mesas activas, libres y
 /// sin grupo: las que tienen un pedido activo no se unen automáticamente (hay que
@@ -60,7 +61,7 @@ class _JoinTablesDialogState extends ConsumerState<JoinTablesDialog> {
     final max = TableService.maxJoined + 1;
     return AppDialog(
       icon: Icons.link,
-      title: const Text('Unir mesas'),
+      title: Text(context.l10n.tableUnirMesas),
       content: SizedBox(
         width: 460,
         child: SingleChildScrollView(
@@ -68,19 +69,18 @@ class _JoinTablesDialogState extends ConsumerState<JoinTablesDialog> {
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(
-                'Elige de 2 a $max mesas libres. Tendrán un solo pedido y '
-                'una sola cuenta.',
-              ),
+              Text(context.l10n.tableEligeDe2A(max)),
               const SizedBox(height: 8),
               if (eligible.isEmpty)
-                const Text('No hay mesas libres para unir.'),
+                Text(context.l10n.tableNoHayMesasLibresPara),
               for (final t in eligible)
                 CheckboxListTile(
                   key: ValueKey('join-${t.id}'),
                   dense: true,
                   value: _selected.contains(t.id),
-                  title: Text('Mesa ${t.id} · ${t.capacity} personas'),
+                  title: Text(
+                    context.l10n.reservationMesaPersonas(t.id, t.capacity),
+                  ),
                   onChanged:
                       _busy ||
                           (!_selected.contains(t.id) && _selected.length >= max)
@@ -127,12 +127,12 @@ class _JoinTablesDialogState extends ConsumerState<JoinTablesDialog> {
       actions: [
         TextButton(
           onPressed: _busy ? null : () => Navigator.pop(context),
-          child: const Text('Cancelar'),
+          child: Text(context.l10n.commonCancel),
         ),
         FilledButton(
           key: const ValueKey('join-confirm'),
           onPressed: _busy || ids.length < 2 ? null : _join,
-          child: const Text('Unir mesas'),
+          child: Text(context.l10n.tableUnirMesas),
         ),
       ],
     );

@@ -8,6 +8,8 @@ import 'package:granja_azul/features/roles/models/permission.dart';
 import 'package:granja_azul/features/roles/models/user_role.dart';
 import 'package:granja_azul/features/roles/services/permission_service.dart';
 import 'package:granja_azul/features/users/models/app_user.dart';
+import 'package:granja_azul/features/inventory/controllers/inventory_providers.dart'
+    show barcodeReaderProvider;
 import 'package:granja_azul/features/utensils/controllers/utensil_providers.dart';
 import 'package:granja_azul/features/utensils/models/utensil_models.dart';
 import 'package:granja_azul/features/utensils/repositories/utensil_repository.dart';
@@ -23,6 +25,10 @@ class FakeUtensilRepository implements UtensilRepository {
   final costs = BehaviorSubject<Map<String, int>>.seeded({});
   final moves = <(String, UtensilKind, int, String, String?, int)>[];
   final saved = <(String?, String, int, bool, int?)>[];
+  final savedCodes = <String?>[];
+  final codeOwners = <String, String>{};
+  @override
+  Future<String?> utensilIdForBarcode(String code) async => codeOwners[code];
   var costsListened = false;
 
   @override
@@ -55,7 +61,11 @@ class FakeUtensilRepository implements UtensilRepository {
     required int minStock,
     required bool active,
     int? newUnitCost,
-  }) async => saved.add((id, name, minStock, active, newUnitCost));
+    String? barcode,
+  }) async {
+    saved.add((id, name, minStock, active, newUnitCost));
+    savedCodes.add(barcode);
+  }
 
   @override
   Future<void> registerMovement(
@@ -75,6 +85,7 @@ Utensil utensil({
   int min = 3,
   bool active = true,
   int version = 0,
+  String? barcode,
 }) => Utensil(
   id: 'u1',
   name: 'Bandeja',
@@ -83,6 +94,7 @@ Utensil utensil({
   minStock: min,
   active: active,
   costVersion: version,
+  barcode: barcode,
 );
 
 void main() {
@@ -323,6 +335,78 @@ void main() {
     );
   });
 
+  group('código de barras', () {
+    test('se guarda el código canónico (UPC-A → EAN-13) o ninguno', () async {
+      await service.saveUtensil(
+        admin,
+        name: 'Plato',
+        minStock: 1,
+        active: true,
+        barcode: '036000291452',
+      );
+      await service.saveUtensil(
+        admin,
+        name: 'Taza',
+        minStock: 1,
+        active: true,
+        barcode: '  ',
+      );
+      expect(repo.savedCodes, ['0036000291452', null]);
+    });
+
+    test(
+      'un código con formato o dígito verificador inválido se rechaza',
+      () async {
+        for (final bad in ['123', '5901234123450', 'abc', '59012341234571']) {
+          await expectLater(
+            service.saveUtensil(
+              admin,
+              name: 'Plato',
+              minStock: 1,
+              active: true,
+              barcode: bad,
+            ),
+            throwsA(isA<AppFailure>()),
+            reason: bad,
+          );
+        }
+        expect(repo.saved, isEmpty);
+      },
+    );
+
+    test(
+      'busca por código en el catálogo y en el índice de utensilios',
+      () async {
+        final a = utensil(barcode: '5901234123457');
+        final b = utensil().copyId('u2');
+        expect(
+          (await service.findByBarcode('5901234123457', [a, b]))?.id,
+          'u1',
+        );
+        expect(await service.findByBarcode('4006381333931', [a, b]), isNull);
+        repo.codeOwners['4006381333931'] = 'u2';
+        expect(
+          (await service.findByBarcode('4006381333931', [a, b]))?.id,
+          'u2',
+        );
+        expect(await service.findByBarcode('basura', [a, b]), isNull);
+      },
+    );
+
+    test('el código se lee del documento', () {
+      final u = Utensil.tryParse('u1', {
+        'nombre': 'Bandeja',
+        'disponible': 1,
+        'enUso': 0,
+        'stockMinimo': 0,
+        'activo': true,
+        'codigoBarras': '5901234123457',
+      });
+      expect(u!.barcode, '5901234123457');
+      expect(utensil().barcode, isNull);
+    });
+  });
+
   group('modelos', () {
     test('stock bajo, total y lectura tolerante', () {
       expect(utensil(available: 3).isLow, isTrue);
@@ -359,12 +443,13 @@ void main() {
       WidgetTester tester,
       UserRole role, {
       Size size = const Size(1100, 900),
+      String? scanned,
     }) async {
       tester.view.physicalSize = size;
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       repo.utensils.add([
-        utensil(version: 1),
+        utensil(version: 1, barcode: '5901234123457'),
         utensil(available: 0).copyId('u2'),
       ]);
       repo.costs.add({'u1_1': 500});
@@ -372,6 +457,7 @@ void main() {
         ProviderScope(
           overrides: [
             utensilRepositoryProvider.overrideWithValue(repo),
+            barcodeReaderProvider.overrideWithValue((_) async => scanned),
             sessionProvider.overrideWith(
               (ref) =>
                   Stream.value(Authenticated(buildUser(uid: 'st', role: role))),
@@ -424,6 +510,72 @@ void main() {
         await tester.pumpWidget(const SizedBox());
       },
     );
+
+    testWidgets('busca por nombre y por código; escanear filtra al utensilio', (
+      tester,
+    ) async {
+      await pump(tester, UserRole.mesero, scanned: '5901234123457');
+      expect(find.text('Código: 5901234123457'), findsOneWidget);
+      await tester.enterText(
+        find.byKey(const ValueKey('utensil-search')),
+        '5901234',
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Bandeja'), findsWidgets);
+      await tester.enterText(
+        find.byKey(const ValueKey('utensil-search')),
+        'zzz',
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('No hay utensilios para mostrar.'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('utensil-scan')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('utensil-code-chip')), findsOneWidget);
+      expect(find.text('Bandeja'), findsWidgets);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('un código que nadie tiene avisa y no filtra', (tester) async {
+      await pump(tester, UserRole.mesero, scanned: '4006381333931');
+      await tester.tap(find.byKey(const ValueKey('utensil-scan')));
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('Ningún utensilio tiene el código'),
+        findsOneWidget,
+      );
+      expect(find.byKey(const ValueKey('utensil-code-chip')), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('Admin edita el código: rechaza duplicados y escanea', (
+      tester,
+    ) async {
+      await pump(tester, UserRole.admin, scanned: '4006381333931');
+      repo.utensils.add([
+        utensil(version: 1, barcode: '5901234123457'),
+        utensil(available: 0, barcode: '4006381333931').copyId('u2'),
+      ]);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Editar').first);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('utensil-barcode')), findsOneWidget);
+      // Escanea el código de OTRO utensilio: no se puede guardar.
+      await tester.tap(find.byKey(const ValueKey('scan-utensil-barcode')));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Ese código de barras ya pertenece a otro utensilio.'),
+        findsOneWidget,
+      );
+      // Un código con dígito verificador incorrecto tampoco.
+      await tester.enterText(
+        find.byKey(const ValueKey('utensil-barcode')),
+        '5901234123450',
+      );
+      await tester.tap(find.text('Guardar'));
+      await tester.pumpAndSettle();
+      expect(repo.savedCodes, isEmpty);
+      await tester.pumpWidget(const SizedBox());
+    });
 
     testWidgets('Mesero elige a cualquier mesero activo del directorio', (
       tester,
@@ -479,5 +631,6 @@ extension on Utensil {
     minStock: minStock,
     active: active,
     costVersion: costVersion,
+    barcode: barcode,
   );
 }

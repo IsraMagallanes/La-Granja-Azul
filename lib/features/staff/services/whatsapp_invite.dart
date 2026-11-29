@@ -2,6 +2,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/error/app_failure.dart';
 import '../../../core/validators/validators.dart';
+import '../../../core/l10n/current_l10n.dart';
 
 /// Abre una URL en una aplicación externa. Se abstrae para poder probar sin
 /// plataforma.
@@ -30,10 +31,7 @@ class WhatsAppInvite {
   static const countryCode = '51';
 
   static String message(String nombres) =>
-      'Hola ${nombres.trim()}, te damos la bienvenida a La Granja Azul. '
-      'Te enviamos dos correos a tu dirección registrada: uno para crear tu '
-      'contraseña y otro para verificar tu correo. Complétalos (revisa también '
-      'spam) y luego inicia sesión en la app con tu correo y tu nueva contraseña.';
+      currentL10n.whatsappWelcome(nombres.trim());
 
   /// `https://wa.me/51XXXXXXXXX?text=...`. Lanza [AppFailure] si el celular
   /// no es válido.
@@ -49,9 +47,7 @@ class WhatsAppInvite {
     final uri = uriFor(celular: celular, nombres: nombres);
     final opened = await _opener.open(uri);
     if (!opened) {
-      throw const AppFailure(
-        'No se pudo abrir WhatsApp. Verifica que esté instalado.',
-      );
+      throw AppFailure(currentL10n.msgStaffNoSePudoAbrir);
     }
   }
 }

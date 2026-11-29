@@ -16,6 +16,7 @@ import '../services/regularization.dart';
 import '../widgets/regularize_dialog.dart';
 import '../widgets/schedule_dialog.dart';
 import '../../../core/widgets/app_dialog.dart';
+import '../../../core/l10n/l10n.dart';
 
 /// Administración de asistencia (hora de Lima, sin sanciones automáticas):
 /// resumen del día, historial con filtros, horarios y correcciones.
@@ -30,13 +31,13 @@ class AttendanceAdminScreen extends ConsumerWidget {
       length: 4,
       child: Column(
         children: [
-          const TabBar(
+          TabBar(
             isScrollable: true,
             tabs: [
-              Tab(text: 'Hoy'),
-              Tab(text: 'Historial'),
-              Tab(text: 'Horarios'),
-              Tab(text: 'Correcciones'),
+              Tab(text: context.l10n.attendanceHoy),
+              Tab(text: context.l10n.attendanceHistorial),
+              Tab(text: context.l10n.attendanceHorarios),
+              Tab(text: context.l10n.attendanceCorrecciones),
             ],
           ),
           Expanded(
@@ -113,48 +114,71 @@ class _TodayTab extends ConsumerWidget {
               spacing: 12,
               runSpacing: 12,
               children: [
-                _Stat('Presentes', report.present.length, Icons.how_to_reg),
-                _Stat('Puntuales', report.onTime.length, Icons.check_circle),
-                _Stat('Tardanzas', report.late.length, Icons.watch_later),
-                _Stat('Ausencias', report.absent.length, Icons.person_off),
+                _Stat(
+                  context.l10n.attendancePresentes,
+                  report.present.length,
+                  Icons.how_to_reg,
+                ),
+                _Stat(
+                  context.l10n.attendancePuntuales,
+                  report.onTime.length,
+                  Icons.check_circle,
+                ),
+                _Stat(
+                  context.l10n.attendanceTardanzas,
+                  report.late.length,
+                  Icons.watch_later,
+                ),
+                _Stat(
+                  context.l10n.attendanceAusencias,
+                  report.absent.length,
+                  Icons.person_off,
+                ),
               ],
             ),
             const SizedBox(height: 16),
-            _Section('Presentes ahora', [
+            _Section(context.l10n.attendancePresentesAhora, [
               for (final r in report.present)
                 ListTile(
                   dense: true,
                   title: Text(names[r.uid] ?? r.uid),
                   subtitle: Text(
-                    'Entrada ${LimaTime.formatDateTime(r.entrada)}',
+                    context.l10n.attendanceEntrada2(
+                      LimaTime.formatDateTime(r.entrada),
+                    ),
                   ),
                 ),
             ]),
-            _Section('Tardanzas', [
+            _Section(context.l10n.attendanceTardanzas, [
               for (final d in report.late)
                 ListTile(
                   dense: true,
                   title: Text(d.staff.nombreCompleto),
                   subtitle: Text(
-                    '${d.lateMinutes} min tarde · turno ${d.schedule.nombre}',
+                    context.l10n.attendanceMinTardeTurno(
+                      d.lateMinutes,
+                      d.schedule.nombre,
+                    ),
                   ),
                 ),
             ]),
-            _Section('Ausencias', [
+            _Section(context.l10n.attendanceAusencias, [
               for (final d in report.absent)
                 ListTile(
                   dense: true,
                   title: Text(d.staff.nombreCompleto),
                   subtitle: Text(
-                    'Turno ${d.schedule.nombre} ${d.schedule.horaInicio}–${d.schedule.horaFin}',
+                    context.l10n.attendanceTurno(
+                      d.schedule.nombre,
+                      d.schedule.horaInicio,
+                      d.schedule.horaFin,
+                    ),
                   ),
                 ),
             ]),
-            const Padding(
+            Padding(
               padding: EdgeInsets.only(top: 12),
-              child: Text(
-                'Informativo: no se aplican sanciones ni descuentos automáticos.',
-              ),
+              child: Text(context.l10n.attendanceInformativoNoSeAplican),
             ),
           ],
         );
@@ -180,15 +204,17 @@ class _Stat extends StatelessWidget {
           children: [
             Icon(icon),
             const SizedBox(width: 8),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  '$value',
-                  style: Theme.of(context).textTheme.headlineSmall,
-                ),
-                Text(label),
-              ],
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '$value',
+                    style: Theme.of(context).textTheme.headlineSmall,
+                  ),
+                  Text(label),
+                ],
+              ),
             ),
           ],
         ),
@@ -294,7 +320,9 @@ class _HistoryTabState extends ConsumerState<_HistoryTab> {
       }
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Marcación registrada y auditada.')),
+          SnackBar(
+            content: Text(context.l10n.attendanceMarcacionRegistradaYAuditada),
+          ),
         );
       }
     } catch (e) {
@@ -318,7 +346,7 @@ class _HistoryTabState extends ConsumerState<_HistoryTab> {
           ? FloatingActionButton.extended(
               onPressed: _regularize,
               icon: const Icon(Icons.edit_calendar),
-              label: const Text('Registrar marcación'),
+              label: Text(context.l10n.attendanceRegistrarMarcacion),
             )
           : null,
       body: Column(
@@ -340,9 +368,12 @@ class _HistoryTabState extends ConsumerState<_HistoryTab> {
                 ),
                 DropdownButton<String?>(
                   value: _uid,
-                  hint: const Text('Trabajador'),
+                  hint: Text(context.l10n.attendanceTrabajador),
                   items: [
-                    const DropdownMenuItem(value: null, child: Text('Todos')),
+                    DropdownMenuItem(
+                      value: null,
+                      child: Text(context.l10n.attendanceTodos),
+                    ),
                     for (final m in staff)
                       DropdownMenuItem(
                         value: m.uid,
@@ -353,19 +384,22 @@ class _HistoryTabState extends ConsumerState<_HistoryTab> {
                 ),
                 DropdownButton<String>(
                   value: _filter,
-                  items: const [
-                    DropdownMenuItem(value: 'todos', child: Text('Todas')),
+                  items: [
+                    DropdownMenuItem(
+                      value: 'todos',
+                      child: Text(context.l10n.attendanceTodas),
+                    ),
                     DropdownMenuItem(
                       value: 'tardanzas',
-                      child: Text('Tardanzas'),
+                      child: Text(context.l10n.attendanceTardanzas),
                     ),
                     DropdownMenuItem(
                       value: 'regularizadas',
-                      child: Text('Regularizadas'),
+                      child: Text(context.l10n.attendanceRegularizadas),
                     ),
                     DropdownMenuItem(
                       value: 'abiertas',
-                      child: Text('Jornadas abiertas'),
+                      child: Text(context.l10n.attendanceJornadasAbiertas),
                     ),
                   ],
                   onChanged: (v) => setState(() => _filter = v!),
@@ -389,8 +423,11 @@ class _HistoryTabState extends ConsumerState<_HistoryTab> {
                     _ => true,
                   };
                 }).toList();
-                if (list.isEmpty)
-                  return const Center(child: Text('Sin registros.'));
+                if (list.isEmpty) {
+                  return Center(
+                    child: Text(context.l10n.attendanceSinRegistros),
+                  );
+                }
                 return ListView.separated(
                   padding: const EdgeInsets.only(bottom: 88),
                   itemCount: list.length,
@@ -412,7 +449,7 @@ class _HistoryTabState extends ConsumerState<_HistoryTab> {
                       isThreeLine: r.regularizada,
                       trailing: canRegularize && member != null
                           ? IconButton(
-                              tooltip: 'Regularizar',
+                              tooltip: context.l10n.attendanceRegularizar,
                               icon: const Icon(Icons.edit),
                               onPressed: () => _regularize(record: r),
                             )
@@ -463,13 +500,15 @@ class _SchedulesTab extends ConsumerWidget {
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => edit(),
         icon: const Icon(Icons.more_time),
-        label: const Text('Nuevo horario'),
+        label: Text(context.l10n.attendanceNuevoHorario),
       ),
       body: schedules.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => Center(child: Text(ErrorMapper.map(e).message)),
         data: (items) => items.isEmpty
-            ? const Center(child: Text('No hay horarios configurados.'))
+            ? Center(
+                child: Text(context.l10n.attendanceNoHayHorariosConfigurados),
+              )
             : ListView(
                 padding: const EdgeInsets.only(bottom: 88),
                 children: [
@@ -504,31 +543,10 @@ class _CorrectionsTab extends ConsumerWidget {
     final canResolve = const Regularization().canRegularize(actor);
 
     Future<void> resolve(CorrectionRequest r, bool approved) async {
-      final controller = TextEditingController();
       final answer = await showDialog<String>(
         context: context,
-        builder: (_) => AppDialog(
-          icon: Icons.rule_outlined,
-          title: Text(approved ? 'Aprobar solicitud' : 'Rechazar solicitud'),
-          content: TextField(
-            controller: controller,
-            decoration: const InputDecoration(
-              labelText: 'Respuesta al trabajador',
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Cancelar'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(context, controller.text),
-              child: const Text('Enviar'),
-            ),
-          ],
-        ),
+        builder: (_) => _ReplyDialog(approved: approved),
       );
-      controller.dispose();
       if (answer == null || !context.mounted) return;
       try {
         await ref
@@ -543,7 +561,7 @@ class _CorrectionsTab extends ConsumerWidget {
       loading: () => const Center(child: CircularProgressIndicator()),
       error: (e, _) => Center(child: Text(ErrorMapper.map(e).message)),
       data: (items) => items.isEmpty
-          ? const Center(child: Text('Sin solicitudes.'))
+          ? Center(child: Text(context.l10n.attendanceSinSolicitudes))
           : ListView(
               children: [
                 for (final r in items)
@@ -558,12 +576,12 @@ class _CorrectionsTab extends ConsumerWidget {
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               IconButton(
-                                tooltip: 'Aprobar',
+                                tooltip: context.l10n.attendanceAprobar,
                                 icon: const Icon(Icons.check),
                                 onPressed: () => resolve(r, true),
                               ),
                               IconButton(
-                                tooltip: 'Rechazar',
+                                tooltip: context.l10n.attendanceRechazar,
                                 icon: const Icon(Icons.close),
                                 onPressed: () => resolve(r, false),
                               ),
@@ -575,4 +593,52 @@ class _CorrectionsTab extends ConsumerWidget {
             ),
     );
   }
+}
+
+/// Respuesta al trabajador al aprobar o rechazar una corrección. El
+/// controlador vive en el estado del diálogo: si se liberara al volver de
+/// `showDialog`, la animación de cierre aún lo estaría usando.
+class _ReplyDialog extends StatefulWidget {
+  const _ReplyDialog({required this.approved});
+
+  final bool approved;
+
+  @override
+  State<_ReplyDialog> createState() => _ReplyDialogState();
+}
+
+class _ReplyDialogState extends State<_ReplyDialog> {
+  final _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AppDialog(
+    icon: Icons.rule_outlined,
+    title: Text(
+      widget.approved
+          ? context.l10n.attendanceAprobarSolicitud
+          : context.l10n.attendanceRechazarSolicitud,
+    ),
+    content: TextField(
+      controller: _controller,
+      decoration: InputDecoration(
+        labelText: context.l10n.attendanceRespuestaAlTrabajador,
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: Text(context.l10n.commonCancel),
+      ),
+      FilledButton(
+        onPressed: () => Navigator.pop(context, _controller.text),
+        child: Text(context.l10n.attendanceEnviar),
+      ),
+    ],
+  );
 }

@@ -7,6 +7,7 @@ import '../../staff/models/staff_member.dart';
 import '../../users/models/app_user.dart';
 import '../controllers/attendance_providers.dart';
 import '../../../core/widgets/app_dropdown.dart';
+import '../../../core/l10n/l10n.dart';
 
 /// Asigna un horario al trabajador (en su ficha).
 class SchedulePicker extends ConsumerWidget {
@@ -25,9 +26,14 @@ class SchedulePicker extends ConsumerWidget {
         : null;
     return AppDropdown<String?>(
       initialValue: current,
-      decoration: const InputDecoration(labelText: 'Horario asignado'),
+      decoration: InputDecoration(
+        labelText: context.l10n.attendanceHorarioAsignado,
+      ),
       items: [
-        const DropdownMenuItem(value: null, child: Text('Sin horario')),
+        DropdownMenuItem(
+          value: null,
+          child: Text(context.l10n.attendanceSinHorario),
+        ),
         for (final s in schedules)
           DropdownMenuItem(
             value: s.id,

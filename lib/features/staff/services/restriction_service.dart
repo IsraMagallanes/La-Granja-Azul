@@ -3,6 +3,7 @@ import '../../../core/validators/validators.dart';
 import '../../users/models/app_user.dart';
 import '../repositories/staff_repository.dart';
 import 'staff_policy.dart';
+import '../../../core/l10n/current_l10n.dart';
 
 /// Restricciones de recontratación. Solo el Superadmin las establece o levanta,
 /// siempre con justificación y fecha de revisión. Nunca se aplican de forma
@@ -17,7 +18,7 @@ class RestrictionService {
     final value = (raw ?? '').trim().toUpperCase();
     if (Validators.dni(value) == null) return null;
     if (Validators.carnetExtranjeria(value) == null) return null;
-    return 'Ingresa un DNI (8 dígitos) o un carné de extranjería válido.';
+    return currentL10n.msgStaffIngresaUnDni8;
   }
 
   Future<void> establish(
@@ -35,7 +36,7 @@ class RestrictionService {
     final now = today ?? DateTime.now();
     final todayDate = DateTime(now.year, now.month, now.day);
     if (!reviewOn.isAfter(todayDate)) {
-      throw const AppFailure('La fecha de revisión debe ser futura.');
+      throw AppFailure(currentL10n.msgStaffLaFechaDeRevision);
     }
     await _repo.set(
       documento: documento.trim().toUpperCase(),
@@ -67,9 +68,7 @@ class RestrictionService {
 
   void _ensureSuperadmin(AppUser actor) {
     if (!_policy.canManageRestrictions(actor.role)) {
-      throw const AppFailure(
-        'Solo el Superadmin gestiona restricciones de recontratación.',
-      );
+      throw AppFailure(currentL10n.msgStaffSoloElSuperadminGestiona);
     }
   }
 }

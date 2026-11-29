@@ -721,6 +721,10 @@ void main() {
 
         await tester.tap(find.text('Agregar insumo'));
         await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('pick-i1')));
+        await tester.pump();
+        await tester.tap(find.byKey(const ValueKey('picker-confirm')));
+        await tester.pumpAndSettle();
         expect(find.text('Insumo 1'), findsOneWidget);
         await tester.enterText(
           find.widgetWithText(TextFormField, 'Cantidad (kg)'),
@@ -758,6 +762,10 @@ void main() {
       expect(find.textContaining('No hay proveedores activos'), findsOneWidget);
       await tester.tap(find.text('Agregar insumo'));
       await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('pick-i1')));
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('picker-confirm')));
+      await tester.pumpAndSettle();
       expect(find.text('Insumo 1'), findsOneWidget); // los insumos sí existen
       await tester.tap(find.text('Guardar'));
       await tester.pumpAndSettle();
@@ -765,6 +773,53 @@ void main() {
       expect(repo.purchaseLines, isNull);
       await tester.pumpWidget(const SizedBox());
     });
+
+    testWidgets(
+      'Nueva compra: el selector no agrega al cancelar ni repite insumos',
+      (tester) async {
+        repo.suppliers.add([supplier]);
+        await pump(
+          tester,
+          role: UserRole.admin,
+          screen: const PurchasingScreen(),
+        );
+        await tester.tap(find.text('Nueva compra'));
+        await tester.pumpAndSettle();
+        final fields = find.byType(TextFormField).evaluate().length;
+        await tester.tap(find.text('Agregar insumo'));
+        await tester.pumpAndSettle();
+        expect(find.textContaining('Página 1 de 1'), findsOneWidget);
+        await tester.tap(find.byKey(const ValueKey('pick-i1')));
+        await tester.pump();
+        await tester.tap(find.text('Cancelar').last);
+        await tester.pumpAndSettle();
+        expect(find.byType(TextFormField).evaluate().length, fields);
+        expect(repo.purchaseLines, isNull);
+
+        await tester.tap(find.text('Agregar insumo'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('pick-i1')));
+        await tester.pump();
+        await tester.tap(find.byKey(const ValueKey('picker-confirm')));
+        await tester.pumpAndSettle();
+        expect(find.byType(TextFormField).evaluate().length, fields + 2);
+
+        // Al volver a abrir, el insumo ya agregado no se puede marcar de nuevo.
+        await tester.tap(find.text('Agregar insumo'));
+        await tester.pumpAndSettle();
+        expect(find.textContaining('Ya está en la receta'), findsNothing);
+        expect(find.textContaining('Ya está en la compra'), findsOneWidget);
+        expect(
+          tester
+              .widget<CheckboxListTile>(find.byKey(const ValueKey('pick-i1')))
+              .onChanged,
+          isNull,
+        );
+        await tester.tap(find.text('Cancelar').last);
+        await tester.pumpAndSettle();
+        await tester.pumpWidget(const SizedBox());
+      },
+    );
 
     testWidgets('en celular las pestañas se recorren sin desbordes', (
       tester,

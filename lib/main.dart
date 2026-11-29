@@ -1,7 +1,10 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'features/business/controllers/business_providers.dart';
+import 'features/business/repositories/firestore_business_repository.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'app.dart';
@@ -38,12 +41,30 @@ import 'features/staff/repositories/firestore_restriction_repository.dart';
 import 'features/staff/repositories/firestore_staff_repository.dart';
 import 'features/users/controllers/user_providers.dart';
 import 'features/users/repositories/firestore_user_repository.dart';
+import 'core/local/app_database.dart';
+import 'core/local/database_connection.dart';
+import 'features/menu/repositories/cached_menu_repository.dart';
+import 'features/menu/repositories/menu_local_store.dart';
 import 'firebase_options.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
   final firestore = FirebaseFirestore.instance;
+  // Persistencia propia de Firestore (caché del SDK): se activa de forma explícita
+  // en Android y Windows. En web queda en su valor por defecto (sin persistencia)
+  // para evitar los conflictos entre pestañas; ahí la copia offline de la carta
+  // la da SQLite (WebAssembly).
+  if (!kIsWeb) {
+    firestore.settings = const Settings(persistenceEnabled: true);
+  }
+  // Base SQLite local (Drift). Se abre al primer uso; si falla, la carta sigue
+  // funcionando solo con Firestore (ver CachedMenuRepository).
+  final database = AppDatabase(openAppDatabaseConnection());
+  final menu = CachedMenuRepository(
+    remote: FirestoreMenuRepository(firestore),
+    local: DriftMenuLocalStore(database),
+  );
   final accounts = FirebaseStaffAccountCreator();
 
   runApp(
@@ -67,15 +88,17 @@ Future<void> main() async {
         reportsRepositoryProvider.overrideWithValue(
           FirestoreReportsRepository(firestore),
         ),
+        businessRepositoryProvider.overrideWithValue(
+          FirestoreBusinessRepository(firestore),
+        ),
         cashRepositoryProvider.overrideWithValue(
           FirestoreCashRepository(firestore),
         ),
         reservationRepositoryProvider.overrideWithValue(
           FirestoreReservationRepository(firestore),
         ),
-        menuRepositoryProvider.overrideWithValue(
-          FirestoreMenuRepository(FirebaseFirestore.instance),
-        ),
+        menuRepositoryProvider.overrideWithValue(menu),
+        menuCacheStatusProvider.overrideWith((ref) => menu.status),
         dishPhotoRepositoryProvider.overrideWithValue(
           FirestoreDishPhotoRepository(FirebaseFirestore.instance),
         ),

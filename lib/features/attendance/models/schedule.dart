@@ -1,6 +1,7 @@
 import 'package:equatable/equatable.dart';
 
 import '../../../core/time/lima_time.dart';
+import '../../../core/l10n/current_l10n.dart';
 
 /// Horario o turno (`horarios/{id}`). Si la hora de fin es menor o igual a la
 /// de inicio, el turno es nocturno y termina al día siguiente.
@@ -120,17 +121,18 @@ class Schedule extends Equatable {
     required List<int> dias,
   }) {
     if (nombre.trim().length < 2 || nombre.trim().length > 40) {
-      return 'El nombre debe tener entre 2 y 40 caracteres.';
+      return currentL10n.msgAttendanceElNombreDebeTener;
     }
     final start = parseMinutes(horaInicio);
     final end = parseMinutes(horaFin);
-    if (start == null || end == null)
-      return 'Las horas deben tener formato HH:mm.';
-    if (start == end) return 'La hora de inicio y fin no pueden ser iguales.';
-    if (toleranciaMin < 0 || toleranciaMin > 120) {
-      return 'La tolerancia debe estar entre 0 y 120 minutos.';
+    if (start == null || end == null) {
+      return currentL10n.msgAttendanceLasHorasDebenTener;
     }
-    if (dias.isEmpty) return 'Selecciona al menos un día.';
+    if (start == end) return currentL10n.msgAttendanceLaHoraDeInicio;
+    if (toleranciaMin < 0 || toleranciaMin > 120) {
+      return currentL10n.msgAttendanceLaToleranciaDebeEstar;
+    }
+    if (dias.isEmpty) return currentL10n.msgAttendanceSeleccionaAlMenosUn;
     return null;
   }
 

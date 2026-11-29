@@ -7,6 +7,7 @@ import 'core/l10n/l10n.dart';
 import 'core/routing/app_router.dart';
 import 'core/theme/app_colors.dart';
 import 'core/theme/app_theme.dart';
+import 'core/l10n/current_l10n.dart';
 import 'features/auth/controllers/auth_providers.dart';
 import 'features/settings/controllers/settings_providers.dart';
 import 'features/settings/models/user_preferences.dart';
@@ -36,12 +37,19 @@ class GranjaAzulApp extends ConsumerWidget {
       supportedLocales: AppLocalizations.supportedLocales,
       routerConfig: ref.watch(routerProvider),
       builder: (context, child) {
+        // Validadores, servicios y errores (sin BuildContext) siguen el idioma activo.
+        setCurrentL10n(AppLocalizations.of(context));
+        setCurrentNumberLocale(_numberLocale(prefs));
         final brightness = Theme.of(context).brightness;
         AppColors.palette = brightness == Brightness.dark
             ? AppPalette.dark
             : AppPalette.light;
         return MoneyScope(
-          formatter: MoneyFormatter(currency: prefs.currency, rates: rates),
+          formatter: MoneyFormatter(
+            currency: prefs.currency,
+            rates: rates,
+            localeTag: _numberLocale(prefs),
+          ),
           // Los widgets leen la paleta sin suscribirse al tema: al cambiar de
           // modo se reconstruye el árbol para que todos la tomen de nuevo.
           child: KeyedSubtree(
@@ -52,4 +60,16 @@ class GranjaAzulApp extends ConsumerWidget {
       },
     );
   }
+}
+
+/// Idioma y país para los separadores numéricos: el país elegido manda sobre
+/// la región del idioma (Perú y EE. UU. usan coma de miles y punto decimal; zona euro → `es_ES` o `en_IE`).
+String _numberLocale(UserPreferences prefs) {
+  final lang = prefs.language.value;
+  final region = switch (prefs.country) {
+    AppCountry.pe => 'US',
+    AppCountry.us => 'US',
+    AppCountry.eu => lang == 'es' ? 'ES' : 'IE',
+  };
+  return '${lang}_$region';
 }

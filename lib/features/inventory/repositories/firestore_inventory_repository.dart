@@ -6,6 +6,7 @@ import '../../../core/config/firestore_paths.dart';
 import '../../../core/error/app_failure.dart';
 import '../models/inventory_models.dart';
 import 'inventory_repository.dart';
+import '../../../core/l10n/current_l10n.dart';
 
 class FirestoreInventoryRepository implements InventoryRepository {
   FirestoreInventoryRepository(this._db);
@@ -27,7 +28,7 @@ class FirestoreInventoryRepository implements InventoryRepository {
     final profile = (await tx.get(
       _db.collection(FirestorePaths.usuarios).doc(uid),
     )).data();
-    if (profile == null) throw const AppFailure('No se encontró tu perfil.');
+    if (profile == null) throw AppFailure(currentL10n.msgCashierNoSeEncontroTu);
     return profile['nombre'] as String;
   }
 
@@ -121,9 +122,7 @@ class FirestoreInventoryRepository implements InventoryRepository {
         final owner = await supplyIdForBarcode(barcode.code)
             .catchError((_) => null);
         if (owner != null) {
-          throw const AppFailure(
-            'Ese código de barras ya está registrado en otro insumo.',
-          );
+          throw AppFailure(currentL10n.msgInventoryEseCodigoDeBarras);
         }
       }
       rethrow;
@@ -191,10 +190,10 @@ class FirestoreInventoryRepository implements InventoryRepository {
   }) => _db.runTransaction((tx) async {
     final ref = _col(_supplies).doc(supplyId);
     final supply = (await tx.get(ref)).data();
-    if (supply == null) throw const AppFailure('El insumo ya no existe.');
+    if (supply == null) throw AppFailure(currentL10n.msgInventoryElInsumoYaNo2);
     final result = (supply['stock'] as int) + delta;
     if (result < 0) {
-      throw const AppFailure('No hay stock suficiente para esa salida.');
+      throw AppFailure(currentL10n.msgInventoryNoHayStockSuficiente);
     }
     final move = _col(_moves).doc();
     tx.set(move, {
@@ -240,8 +239,9 @@ class FirestoreInventoryRepository implements InventoryRepository {
       await _db.runTransaction((tx) async {
         final ref = _col(_suppliers).doc(id);
         final current = (await tx.get(ref)).data();
-        if (current == null)
-          throw const AppFailure('El proveedor ya no existe.');
+        if (current == null) {
+          throw AppFailure(currentL10n.msgInventoryElProveedorYaNo);
+        }
         tx.set(ref, {...fields, 'creadoEn': current['creadoEn']});
       });
     }
@@ -272,20 +272,18 @@ class FirestoreInventoryRepository implements InventoryRepository {
         final ref = _col(_purchases).doc(id);
         final data = (await tx.get(ref)).data();
         if (data == null || data['estado'] != 'pendiente') {
-          throw const AppFailure('Esta compra ya no está pendiente.');
+          throw AppFailure(currentL10n.msgInventoryEstaCompraYaNo);
         }
         final purchase = Purchase.fromMap(id, data);
         if (purchase.invalidLines > 0) {
-          throw const AppFailure(
-            'La compra tiene líneas ilegibles y no se puede recibir.',
-          );
+          throw AppFailure(currentL10n.msgInventoryLaCompraTieneLineas);
         }
         final byId = <String, Map<String, dynamic>>{};
         for (final line in purchase.lines) {
           final supply = (await tx.get(_col(_supplies).doc(line.supplyId)))
               .data();
           if (supply == null) {
-            throw AppFailure('El insumo «${line.name}» ya no existe.');
+            throw AppFailure(currentL10n.msgInventoryElInsumoYaNo(line.name));
           }
           byId[line.supplyId] = supply;
         }
@@ -338,7 +336,7 @@ class FirestoreInventoryRepository implements InventoryRepository {
   }) => _db.runTransaction((tx) async {
     final ref = _col(_purchases).doc(id);
     if ((await tx.get(ref)).data()?['estado'] != 'pendiente') {
-      throw const AppFailure('Esta compra ya no está pendiente.');
+      throw AppFailure(currentL10n.msgInventoryEstaCompraYaNo);
     }
     tx.update(ref, {
       'estado': 'cancelada',

@@ -1,14 +1,20 @@
 import '../../../core/validators/validators.dart';
+import '../../../core/l10n/current_l10n.dart';
 
 /// Documento de identidad aceptado para el personal.
 enum DocumentType {
-  dni('dni', 'DNI'),
-  ce('ce', 'Carné de extranjería');
+  dni('dni'),
+  ce('ce');
 
-  const DocumentType(this.value, this.label);
+  const DocumentType(this.value);
 
   final String value;
-  final String label;
+
+  /// Etiqueta en el idioma activo.
+  String get label => switch (this) {
+    dni => currentL10n.enumDocumentTypeDni,
+    ce => currentL10n.enumDocumentTypeCe,
+  };
 
   static DocumentType? tryParse(Object? raw) {
     for (final type in values) {

@@ -9,6 +9,9 @@ import '../../../core/widgets/page_scaffold.dart';
 import '../../../core/widgets/ui_kit.dart';
 import '../../auth/controllers/auth_providers.dart';
 import '../../auth/models/session_state.dart';
+import '../../inventory/barcode/barcode_code.dart';
+import '../../inventory/controllers/inventory_providers.dart'
+    show barcodeReaderProvider;
 import '../../inventory/widgets/inventory_dialogs.dart' show showActionDialog;
 import '../../orders/widgets/order_async_view.dart';
 import '../../roles/models/user_role.dart';
@@ -16,6 +19,7 @@ import '../../staff/controllers/staff_providers.dart';
 import '../controllers/utensil_providers.dart';
 import '../models/utensil_models.dart';
 import '../widgets/utensil_dialogs.dart';
+import '../../../core/l10n/l10n.dart';
 
 bool _isAdmin(WidgetRef ref) {
   final session = ref.read(sessionProvider).value;
@@ -90,6 +94,49 @@ class UtensilsTab extends ConsumerStatefulWidget {
 
 class _UtensilsTabState extends ConsumerState<UtensilsTab> {
   bool _onlyLow = false;
+  final _search = TextEditingController();
+  String _query = '';
+  String? _scanned; // código escaneado que filtra la lista
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  /// Escanea un código y filtra la lista a ese utensilio (o avisa que no existe).
+  Future<void> _scan(List<Utensil> all) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final l = context.l10n;
+    final raw = await ref.read(barcodeReaderProvider)(context);
+    if (raw == null || !mounted) return;
+    final canonical = BarcodeCode.normalize(raw) ?? raw;
+    final found = await ref
+        .read(utensilServiceProvider)
+        .findByBarcode(canonical, all)
+        .catchError((_) => null);
+    if (!mounted) return;
+    if (found == null) {
+      messenger.showSnackBar(
+        SnackBar(content: Text(l.utensilCodigoNoEncontrado(canonical))),
+      );
+      return;
+    }
+    setState(() {
+      _scanned = canonical;
+      _search.clear();
+      _query = '';
+    });
+  }
+
+  bool _matches(Utensil u) {
+    if (_scanned != null) return u.barcode == _scanned;
+    final q = _query.trim().toLowerCase();
+    if (q.isEmpty) return true;
+    return u.name.toLowerCase().contains(q) ||
+        (u.barcode != null &&
+            u.barcode!.contains(q.replaceAll(RegExp(r'[\s-]'), '')));
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -102,13 +149,16 @@ class _UtensilsTabState extends ConsumerState<UtensilsTab> {
       onRetry: () => ref.invalidate(utensilsProvider),
       builder: (all) {
         final low = all.where((u) => u.isLow).length;
-        final shown = _onlyLow ? all.where((u) => u.isLow).toList() : all;
+        final shown = [
+          for (final u in all)
+            if ((!_onlyLow || u.isLow) && _matches(u)) u,
+        ];
         return PageBody(
           child: ListView(
             children: [
-              const SectionHeader(
-                title: 'Utensilios',
-                subtitle: 'Disponibles y en uso. Las existencias solo cambian con un movimiento.',
+              SectionHeader(
+                title: context.l10n.navUtensils,
+                subtitle: context.l10n.utensilDisponiblesYEnUsoLas,
               ),
               Wrap(
                 spacing: 8,
@@ -120,25 +170,58 @@ class _UtensilsTabState extends ConsumerState<UtensilsTab> {
                       icon: const Icon(Icons.add),
                       onPressed: () =>
                           showActionDialog(context, const UtensilDialog()),
-                      label: const Text('Nuevo utensilio'),
+                      label: Text(context.l10n.utensilNuevoUtensilio),
                     ),
                   FilterPill(
-                    label: 'Todos (${all.length})',
+                    label: context.l10n.inventoryTodos(all.length),
                     selected: !_onlyLow,
                     onTap: () => setState(() => _onlyLow = false),
                   ),
                   FilterPill(
-                    label: 'Stock bajo ($low)',
+                    label: context.l10n.inventoryStockBajo(low),
                     selected: _onlyLow,
                     onTap: () => setState(() => _onlyLow = true),
                   ),
                 ],
               ),
               const SizedBox(height: 12),
+              TextField(
+                key: const ValueKey('utensil-search'),
+                controller: _search,
+                decoration: InputDecoration(
+                  prefixIcon: const Icon(Icons.search),
+                  hintText: context.l10n.utensilBuscarHint,
+                  suffixIcon: IconButton(
+                    key: const ValueKey('utensil-scan'),
+                    tooltip: context.l10n.utensilEscanearCodigo,
+                    icon: const Icon(Icons.qr_code_scanner),
+                    onPressed: () => _scan(all),
+                  ),
+                ),
+                onChanged: (v) => setState(() {
+                  _query = v;
+                  _scanned = null;
+                }),
+              ),
+              if (_scanned != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: InputChip(
+                      key: const ValueKey('utensil-code-chip'),
+                      label: Text(
+                        context.l10n.utensilCodigoEtiqueta(_scanned!),
+                      ),
+                      onDeleted: () => setState(() => _scanned = null),
+                    ),
+                  ),
+                ),
+              const SizedBox(height: 12),
               if (shown.isEmpty)
-                const StateMessage(
+                StateMessage(
                   icon: Icons.restaurant,
-                  title: 'No hay utensilios para mostrar.',
+                  title: context.l10n.utensilNoHayUtensiliosParaMostrar,
                 ),
               for (final u in shown)
                 _UtensilCard(
@@ -190,16 +273,35 @@ class _UtensilCard extends StatelessWidget {
                   ),
                 ),
                 if (!u.active)
-                  const StatusPill('Inactivo', tone: StatusTone.neutral)
+                  StatusPill(
+                    context.l10n.inventoryInactivo,
+                    tone: StatusTone.neutral,
+                  )
                 else if (u.available <= 0)
-                  const StatusPill('Sin disponibles', tone: StatusTone.danger)
+                  StatusPill(
+                    context.l10n.utensilSinDisponibles,
+                    tone: StatusTone.danger,
+                  )
                 else if (u.isLow)
-                  const StatusPill('Stock bajo', tone: StatusTone.warning),
+                  StatusPill(
+                    context.l10n.inventoryStockBajo2,
+                    tone: StatusTone.warning,
+                  ),
                 if (admin) _AdminEditButton(utensil: u),
               ],
             ),
+            if (u.barcode != null)
+              Text(
+                context.l10n.utensilCodigoEtiqueta(u.barcode!),
+                style: TextStyle(color: AppColors.inkMuted, fontSize: 12),
+              ),
             Text(
-              'Disponibles ${u.available} · En uso ${u.inUse} · Total ${u.total} · mínimo ${u.minStock}',
+              context.l10n.utensilDisponiblesEnUsoTotal(
+                u.available,
+                u.inUse,
+                u.total,
+                u.minStock,
+              ),
               style: TextStyle(color: AppColors.inkMuted),
             ),
             const SizedBox(height: 8),
@@ -243,7 +345,7 @@ class _AdminEditButton extends ConsumerWidget {
         ? null
         : costs['${utensil.id}_${utensil.costVersion}'];
     return IconButton(
-      tooltip: 'Editar',
+      tooltip: context.l10n.inventoryEditar,
       icon: const Icon(Icons.edit),
       onPressed: () => showActionDialog(
         context,
@@ -273,14 +375,14 @@ class AssignmentsTab extends ConsumerWidget {
         return PageBody(
           child: ListView(
             children: [
-              const SectionHeader(
-                title: 'Por mesero',
-                subtitle: 'Lo que cada mesero tiene en uso ahora.',
+              SectionHeader(
+                title: context.l10n.utensilPorMesero,
+                subtitle: context.l10n.utensilLoQueCadaMeseroTiene,
               ),
               if (byWaiter.isEmpty)
-                const StateMessage(
+                StateMessage(
                   icon: Icons.badge,
-                  title: 'Nadie tiene utensilios en uso.',
+                  title: context.l10n.utensilNadieTieneUtensiliosEnUso,
                 ),
               for (final list in byWaiter.values)
                 Card(
@@ -317,14 +419,14 @@ class UtensilMovementsTab extends ConsumerWidget {
       builder: (moves) => PageBody(
         child: ListView(
           children: [
-            const SectionHeader(
-              title: 'Movimientos',
-              subtitle: 'Los últimos 100. Son de solo lectura: no se editan ni se borran.',
+            SectionHeader(
+              title: context.l10n.inventoryMovimientos,
+              subtitle: context.l10n.inventoryLosUltimos100Son,
             ),
             if (moves.isEmpty)
-              const StateMessage(
+              StateMessage(
                 icon: Icons.swap_vert,
-                title: 'Aún no hay movimientos.',
+                title: context.l10n.inventoryAunNoHayMovimientos,
               ),
             for (final m in moves)
               admin

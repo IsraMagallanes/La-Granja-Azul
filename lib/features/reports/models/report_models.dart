@@ -4,16 +4,22 @@ import '../../cashier/models/cash_models.dart';
 import '../../inventory/models/inventory_models.dart';
 import '../../orders/models/order_item.dart';
 import '../../staff/models/staff_member.dart';
+import '../../../core/l10n/current_l10n.dart';
 
 /// Periodos de los reportes, siempre por días de Lima. El fin es exclusivo.
 enum ReportPeriod {
-  today('Hoy'),
-  week('Últimos 7 días'),
-  month30('Últimos 30 días'),
-  thisMonth('Este mes');
+  today,
+  week,
+  month30,
+  thisMonth;
 
-  const ReportPeriod(this.label);
-  final String label;
+  /// Etiqueta en el idioma activo.
+  String get label => switch (this) {
+    today => currentL10n.enumReportPeriodToday,
+    week => currentL10n.enumReportPeriodWeek,
+    month30 => currentL10n.enumReportPeriodMonth30,
+    thisMonth => currentL10n.enumReportPeriodThisMonth,
+  };
 
   ({DateTime from, DateTime to}) range(DateTime now) {
     final today = LimaTime.startOfDay(now);
@@ -55,11 +61,31 @@ class SalesReport {
     required this.byDay,
     required this.byCashier,
     required this.byHour,
+    this.countByMethod = const {},
+    this.mixedPayments = const [],
+    this.receiptRequests = const [],
   });
 
   final int total;
   final int count;
+
+  /// Importe por método. Un pago mixto se reparte entre los métodos que usó:
+  /// la suma de los métodos siempre es [total] (no se cuenta dos veces).
   final Map<PaymentMethod, int> byMethod;
+
+  /// Pagos que incluyeron cada método (un pago mixto cuenta en cada uno).
+  final Map<PaymentMethod, int> countByMethod;
+
+  /// Pagos mixtos del periodo (no es un monto adicional: ya está repartido).
+  final List<Payment> mixedPayments;
+
+  /// Pagos con comprobante solicitado, todos pendientes de emisión.
+  final List<Payment> receiptRequests;
+
+  int get mixedTotal => mixedPayments.fold(0, (a, p) => a + p.total);
+  int get invoiceCount =>
+      receiptRequests.where((p) => p.receipt!.isInvoice).length;
+  int get boletaCount => receiptRequests.length - invoiceCount;
   final List<DayTotal> byDay;
   final List<CashierTotal> byCashier;
 
@@ -86,6 +112,9 @@ class SalesReport {
     required DateTime to,
   }) {
     final byMethod = {for (final m in PaymentMethod.values) m: 0};
+    final counts = {for (final m in PaymentMethod.values) m: 0};
+    final mixed = <Payment>[];
+    final requests = <Payment>[];
     final days = <String, List<int>>{};
     for (
       var d = from;
@@ -101,7 +130,12 @@ class SalesReport {
     for (final p in payments) {
       total += p.total;
       count++;
-      byMethod[p.method] = byMethod[p.method]! + p.total;
+      for (final e in p.breakdown.entries) {
+        byMethod[e.key] = byMethod[e.key]! + e.value;
+        counts[e.key] = counts[e.key]! + 1;
+      }
+      if (p.isMixed) mixed.add(p);
+      if (p.receipt != null) requests.add(p);
       final c = cashiers.putIfAbsent(p.byName, () => [0, 0]);
       c[0] += p.total;
       c[1]++;
@@ -119,6 +153,9 @@ class SalesReport {
       total: total,
       count: count,
       byMethod: byMethod,
+      countByMethod: counts,
+      mixedPayments: mixed,
+      receiptRequests: requests,
       byDay: [
         for (final e in days.entries) DayTotal(e.key, e.value[0], e.value[1]),
       ],
@@ -254,7 +291,7 @@ class AttendanceSummary {
         for (final e in data.entries)
           WorkerAttendance(
             uid: e.key,
-            name: names[e.key] ?? 'Personal retirado',
+            name: names[e.key] ?? currentL10n.msgReportPersonalRetirado,
             shifts: e.value[0],
             minutes: e.value[1],
             open: e.value[2],

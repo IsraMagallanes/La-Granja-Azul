@@ -7,6 +7,7 @@ import '../controllers/table_providers.dart';
 import '../services/table_service.dart';
 import '../../../core/widgets/app_dialog.dart';
 import '../../../core/widgets/form_kit.dart';
+import '../../../core/l10n/l10n.dart';
 
 class TableEditor extends ConsumerStatefulWidget {
   const TableEditor({super.key, this.table});
@@ -59,7 +60,11 @@ class _TableEditorState extends ConsumerState<TableEditor> {
     canPop: !_busy,
     child: AppDialog(
       icon: Icons.table_restaurant_outlined,
-      title: Text(widget.table == null ? 'Nueva mesa' : 'Editar mesa'),
+      title: Text(
+        widget.table == null
+            ? context.l10n.tableNuevaMesa
+            : context.l10n.tableEditarMesa,
+      ),
       content: SizedBox(
         width: 400,
         child: SingleChildScrollView(
@@ -71,29 +76,29 @@ class _TableEditorState extends ConsumerState<TableEditor> {
                 TextFormField(
                   controller: _number,
                   enabled: widget.table == null,
-                  decoration: const InputDecoration(
-                    labelText: 'Número único de mesa',
+                  decoration: InputDecoration(
+                    labelText: context.l10n.tableNumeroUnicoDeMesa,
                   ),
                   keyboardType: TextInputType.number,
                   validator: TableValidation.number,
                 ),
                 TextFormField(
                   controller: _capacity,
-                  decoration: const InputDecoration(labelText: 'Capacidad'),
+                  decoration: InputDecoration(
+                    labelText: context.l10n.tableCapacidad,
+                  ),
                   keyboardType: TextInputType.number,
                   validator: TableValidation.capacity,
                 ),
                 SwitchListTile(
-                  title: const Text('Mesa activa'),
+                  title: Text(context.l10n.tableMesaActiva),
                   value: _active,
                   onChanged: widget.table?.occupied == true
                       ? null
                       : (v) => setState(() => _active = v),
                 ),
                 if (widget.table?.occupied == true)
-                  const Text(
-                    'No se puede desactivar mientras tenga un pedido activo.',
-                  ),
+                  Text(context.l10n.tableNoSePuedeDesactivar),
                 if (_error != null) Text(_error!),
               ],
             ),
@@ -103,11 +108,11 @@ class _TableEditorState extends ConsumerState<TableEditor> {
       actions: [
         TextButton(
           onPressed: _busy ? null : () => Navigator.pop(context),
-          child: const Text('Cancelar'),
+          child: Text(context.l10n.commonCancel),
         ),
         FilledButton(
           onPressed: _busy ? null : _save,
-          child: Text(_busy ? 'Guardando…' : 'Guardar'),
+          child: Text(_busy ? 'Guardando…' : context.l10n.commonSave),
         ),
       ],
     ),

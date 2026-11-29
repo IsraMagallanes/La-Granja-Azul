@@ -1,5 +1,6 @@
 import '../../../core/error/app_failure.dart';
 import '../models/inventory_models.dart';
+import '../../../core/l10n/current_l10n.dart';
 
 /// Un insumo a descontar de un pedido y el stock que tenía al calcularlo.
 class ConsumptionLine {
@@ -37,7 +38,17 @@ class StockShortage {
 class InsufficientStockFailure extends AppFailure {
   InsufficientStockFailure(this.shortages)
     : super(
-        'No hay stock suficiente: ${[for (final s in shortages) '«${s.supply.name}» necesita ${Qty.format(s.needed)} ${s.supply.unit.label} y hay ${s.supply.stockLabel}'].join('; ')}.',
+        currentL10n.stockInsufficient(
+          [
+            for (final s in shortages)
+              currentL10n.stockShortageLine(
+                s.supply.name,
+                Qty.format(s.needed),
+                s.supply.unit.label,
+                s.supply.stockLabel,
+              ),
+          ].join('; '),
+        ),
         code: 'stock-insuficiente',
       );
   final List<StockShortage> shortages;
@@ -123,7 +134,7 @@ abstract final class ConsumptionPlanner {
       considered++;
       final qty = needs[id]!;
       if (qty > Qty.max) {
-        throw AppFailure('La cantidad de «${supply.name}» es demasiado alta.');
+        throw AppFailure(currentL10n.msgInventoryLaCantidadDeEs(supply.name));
       }
       if (supply.stock < qty) {
         shortages.add(StockShortage(supply: supply, needed: qty));
@@ -135,10 +146,7 @@ abstract final class ConsumptionPlanner {
       lines.add(ConsumptionLine(supply: supply, qty: qty));
     }
     if (considered > maxSupplies) {
-      throw const AppFailure(
-        'El pedido usa más de $maxSupplies insumos distintos y no se puede '
-        'descontar de una vez. Avisa a la administración.',
-      );
+      throw AppFailure(currentL10n.msgInventoryElPedidoUsaMas(maxSupplies));
     }
     if (shortages.isNotEmpty && !allowShortage) {
       throw InsufficientStockFailure(shortages);

@@ -3,6 +3,7 @@ import '../../roles/models/user_role.dart';
 import '../../staff/services/staff_policy.dart';
 import '../../users/models/app_user.dart';
 import '../models/attendance_models.dart';
+import '../../../core/l10n/current_l10n.dart';
 
 /// Quién puede regularizar marcaciones y con qué datos.
 class Regularization {
@@ -26,26 +27,26 @@ class Regularization {
     required DateTime now,
   }) {
     if (!canRegularize(actor)) {
-      throw const AppFailure('No estás autorizado a regularizar marcaciones.');
+      throw AppFailure(currentL10n.msgAttendanceNoEstasAutorizadoA2);
     }
     if (targetUid == actor.uid) {
-      throw const AppFailure('No puedes regularizar tu propia asistencia.');
+      throw AppFailure(currentL10n.msgAttendanceNoPuedesRegularizarTu);
     }
     if (!policy.canAssign(actor.role, targetRole)) {
-      throw const AppFailure('No tienes permiso sobre este trabajador.');
+      throw AppFailure(currentL10n.msgAttendanceNoTienesPermisoSobre);
     }
     if (motivo.trim().length < 10) {
-      throw const AppFailure('Describe el motivo (mínimo 10 caracteres).');
+      throw AppFailure(currentL10n.msgAttendanceDescribeElMotivoMinimo);
     }
     if (entrada.isAfter(now)) {
-      throw const AppFailure('La entrada no puede ser futura.');
+      throw AppFailure(currentL10n.msgAttendanceLaEntradaNoPuede);
     }
     if (salida != null) {
       if (!salida.isAfter(entrada)) {
-        throw const AppFailure('La salida debe ser posterior a la entrada.');
+        throw AppFailure(currentL10n.msgAttendanceLaSalidaDebeSer);
       }
       if (salida.isAfter(now)) {
-        throw const AppFailure('La salida no puede ser futura.');
+        throw AppFailure(currentL10n.msgAttendanceLaSalidaNoPuede);
       }
     }
   }

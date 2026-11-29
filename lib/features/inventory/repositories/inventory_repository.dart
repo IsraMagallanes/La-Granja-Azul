@@ -2,6 +2,8 @@ import 'dart:typed_data';
 
 import '../models/inventory_models.dart';
 
+/// Contrato de acceso a datos del inventario (insumos, movimientos, compras,
+/// recetas y costos). Lo implementa [FirestoreInventoryRepository].
 abstract interface class InventoryRepository {
   Stream<List<Supply>> watchSupplies();
   Stream<List<StockMovement>> watchMovements();

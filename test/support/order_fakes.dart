@@ -89,6 +89,25 @@ class FakeOrderRepository implements OrderRepository {
     return 'takeaway';
   }
 
+  /// Pedidos creados con su primer plato (nada se crea antes).
+  final createdWithItem = <OrderKind>[];
+  Object? failFirstItem;
+  @override
+  Future<String> openTakeawayWithItem(
+    OrderKind kind,
+    String userId,
+    String dishId,
+    int quantity,
+    String notes,
+  ) async {
+    if (failFirstItem != null) throw failFirstItem!;
+    createdWithItem.add(kind);
+    takeawayUser = userId;
+    savedQuantity = quantity;
+    savedNotes = notes;
+    return 'takeaway';
+  }
+
   @override
   Future<void> collaborate(String orderId, String actorUid) async {
     unreadable.remove(orderId);

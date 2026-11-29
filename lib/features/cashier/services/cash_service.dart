@@ -3,7 +3,10 @@ import '../../orders/models/order_item.dart';
 import '../../orders/models/restaurant_order.dart';
 import '../../orders/repositories/order_repository.dart';
 import '../models/cash_models.dart';
+import '../models/payment_plan.dart';
+import '../models/receipt_request.dart';
 import '../repositories/cash_repository.dart';
+import '../../../core/l10n/current_l10n.dart';
 
 abstract final class CashValidation {
   static const maxInitial = 10000000; // S/ 100,000.00, igual que las reglas
@@ -12,22 +15,30 @@ abstract final class CashValidation {
   static String? concept(String? value) {
     final length = (value ?? '').trim().length;
     return length < 3 || length > 120
-        ? 'Concepto de 3 a 120 caracteres.'
+        ? currentL10n.msgCashierConceptoDe3A
         : null;
   }
 
-  static String? notes(String? value) =>
-      (value ?? '').trim().length > 200 ? 'Máximo 200 caracteres.' : null;
+  static String? notes(String? value) => (value ?? '').trim().length > 200
+      ? currentL10n.msgCashierMaximo200Caracteres
+      : null;
 }
 
+/// Reglas de la caja: apertura, movimientos manuales, cobro de pedidos y cierre.
+/// Valida los datos y delega la escritura en [CashRepository].
 class CashService {
-  const CashService(this.repository, this.orders);
+  CashService(this.repository, this.orders);
   final CashRepository repository;
   final OrderRepository orders;
 
+  /// Pedidos que se están cobrando ahora mismo: un segundo intento (doble
+  /// toque, dos pantallas) se rechaza antes de llegar a Firestore. La garantía
+  /// definitiva es el documento `pagos/{pedido}`, que solo puede crearse una vez.
+  final _charging = <String>{};
+
   Future<String> openBox(int initialCents, {required String actorUid}) async {
     if (initialCents < 0 || initialCents > CashValidation.maxInitial) {
-      throw const AppFailure('El fondo inicial no es válido.');
+      throw AppFailure(currentL10n.msgCashierElFondoInicialNo);
     }
     return repository.openBox(initialCents, actorUid: actorUid);
   }
@@ -42,7 +53,7 @@ class CashService {
     final error = CashValidation.concept(concept);
     if (error != null) throw AppFailure(error);
     if (cents < 1 || cents > CashValidation.maxMovement) {
-      throw const AppFailure('El monto no es válido.');
+      throw AppFailure(currentL10n.msgCashierElMontoNoEs);
     }
     return repository.addMovement(
       box.id,
@@ -61,36 +72,51 @@ class CashService {
   /// Cobra un pedido entregado. El pago, el cierre del pedido y la liberación
   /// de la mesa los hace el repositorio en una sola transacción: si algo
   /// falla, la mesa sigue ocupada y no queda pago.
+  ///
+  /// [planFor] recibe el total real del pedido y devuelve el reparto entre
+  /// métodos; así el total que se cobra es siempre el de los detalles guardados.
+  /// Devuelve el vuelto.
   Future<int> charge({
     required RestaurantOrder order,
     required CashBox? box,
-    required PaymentMethod method,
-    required int receivedCents,
+    required PaymentPlan Function(int total) planFor,
     required String actorUid,
+    ReceiptRequest? receipt,
   }) async {
-    if (box == null) throw const AppFailure('Abre la caja antes de cobrar.');
+    if (box == null) throw AppFailure(currentL10n.msgCashierAbreLaCajaAntes);
     if (order.status == OrderStatus.pagado) {
-      throw const AppFailure('Este pedido ya fue cobrado.');
+      throw AppFailure(currentL10n.msgCashierEstePedidoYaFue);
     }
     if (order.status != OrderStatus.registrado ||
         order.kitchen != KitchenStatus.entregado) {
-      throw const AppFailure(
-        'Solo se cobran pedidos registrados y ya entregados en la mesa.',
+      throw AppFailure(currentL10n.msgCashierSoloSeCobranPedidos);
+    }
+    if (!_charging.add(order.id)) {
+      throw AppFailure(currentL10n.cashierCobroEnCurso);
+    }
+    try {
+      final total = await totalOf(order);
+      if (total <= 0) throw AppFailure(currentL10n.msgCashierElPedidoNoTiene);
+      final plan = planFor(total);
+      if (plan.total != total) {
+        throw AppFailure(currentL10n.cashierElTotalCambio);
+      }
+      final planError = plan.error;
+      if (planError != null) throw AppFailure(planError);
+      if (receipt != null) {
+        final receiptError = ReceiptValidation.check(receipt);
+        if (receiptError != null) throw AppFailure(receiptError);
+      }
+      await repository.charge(
+        orderId: order.id,
+        plan: plan,
+        actorUid: actorUid,
+        receipt: receipt,
       );
+      return plan.change;
+    } finally {
+      _charging.remove(order.id);
     }
-    final total = await totalOf(order);
-    if (total <= 0) throw const AppFailure('El pedido no tiene total.');
-    if (method.isCash && receivedCents < total) {
-      throw const AppFailure('El efectivo recibido no alcanza para el total.');
-    }
-    await repository.charge(
-      orderId: order.id,
-      totalCents: total,
-      method: method,
-      receivedCents: method.isCash ? receivedCents : total,
-      actorUid: actorUid,
-    );
-    return method.isCash ? receivedCents - total : 0;
   }
 
   Future<void> closeBox(
@@ -101,8 +127,9 @@ class CashService {
     required String notes,
     required String actorUid,
   }) async {
-    if (countedCents < 0)
-      throw const AppFailure('El efectivo contado no es válido.');
+    if (countedCents < 0) {
+      throw AppFailure(currentL10n.msgCashierElEfectivoContadoNo);
+    }
     final summary = CashSummary.from(
       initial: box.initial,
       payments: payments,
@@ -112,9 +139,7 @@ class CashService {
     final error = CashValidation.notes(notes);
     if (error != null) throw AppFailure(error);
     if (difference != 0 && notes.trim().length < 3) {
-      throw const AppFailure(
-        'Hay diferencia entre lo contado y lo esperado: explica el motivo.',
-      );
+      throw AppFailure(currentL10n.msgCashierHayDiferenciaEntreLo);
     }
     return repository.closeBox(
       box.id,

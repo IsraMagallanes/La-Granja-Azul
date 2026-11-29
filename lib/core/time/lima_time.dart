@@ -1,3 +1,5 @@
+import '../l10n/current_l10n.dart';
+
 /// Hora de Perú (America/Lima). Perú no usa horario de verano: el desfase es
 /// siempre UTC-5, por lo que no se necesita una base de zonas horarias.
 ///
@@ -35,14 +37,43 @@ abstract final class LimaTime {
   /// Día de la semana ISO de Lima (1 = lunes ... 7 = domingo).
   static int weekday(DateTime at) => wall(at).weekday;
 
+  /// Hora de Lima: 24 h en español y 12 h (a. m./p. m.) en inglés.
   static String formatTime(DateTime at) {
     final w = wall(at);
+    if (_english) return _time12h(w);
     return '${w.hour.toString().padLeft(2, '0')}:'
         '${w.minute.toString().padLeft(2, '0')}';
   }
 
-  static String formatDateTime(DateTime at) =>
-      '${dateKey(at)} ${formatTime(at)}';
+  /// Fecha y hora de Lima en el formato del idioma activo; la clave interna
+  /// [dateKey] no cambia.
+  static String formatDateTime(DateTime at) => _english
+      ? '${_months[wall(at).month - 1]} ${wall(at).day}, ${wall(at).year} '
+            '${_time12h(wall(at))}'
+      : '${dateKey(at)} ${formatTime(at)}';
+
+  static bool get _english => currentL10n.localeName.startsWith('en');
+
+  static const _months = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
+  ];
+
+  static String _time12h(DateTime w) {
+    final hour = w.hour % 12 == 0 ? 12 : w.hour % 12;
+    final suffix = w.hour < 12 ? 'AM' : 'PM';
+    return '$hour:${w.minute.toString().padLeft(2, '0')} $suffix';
+  }
 
   /// Instante de inicio del día de Lima a partir de `yyyy-MM-dd`.
   static DateTime? parseDateKey(String key) {

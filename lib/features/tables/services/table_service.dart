@@ -1,17 +1,22 @@
 import '../../../core/error/app_failure.dart';
 import '../repositories/table_repository.dart';
+import '../../../core/l10n/current_l10n.dart';
 
 abstract final class TableValidation {
   static String? number(String? value) =>
       RegExp(r'^[1-9][0-9]{0,3}$').hasMatch(value ?? '')
       ? null
-      : 'Número entre 1 y 9999, sin ceros iniciales.';
+      : currentL10n.msgTableNumeroEntre1Y;
   static String? capacity(String? value) {
     final n = int.tryParse(value ?? '');
-    return n == null || n < 1 || n > 50 ? 'Capacidad entre 1 y 50.' : null;
+    return n == null || n < 1 || n > 50
+        ? currentL10n.msgTableCapacidadEntre1Y
+        : null;
   }
 }
 
+/// Reglas de las mesas: alta y edición, unión y separación de mesas. Delega en
+/// [TableRepository].
 class TableService {
   const TableService(this.repository);
   final TableRepository repository;
@@ -33,13 +38,13 @@ class TableService {
   Future<void> join(String leaderId, List<String> memberIds, String actorUid) {
     final members = memberIds.toSet().toList();
     if (members.isEmpty) {
-      throw const AppFailure('Elige al menos dos mesas para unir.');
+      throw AppFailure(currentL10n.msgTableEligeAlMenosDos);
     }
     if (members.length > maxJoined) {
-      throw const AppFailure('Se pueden unir hasta 4 mesas en un grupo.');
+      throw AppFailure(currentL10n.msgTableSePuedenUnirHasta);
     }
     if (members.contains(leaderId)) {
-      throw const AppFailure('La mesa principal no puede unirse a sí misma.');
+      throw AppFailure(currentL10n.msgTableLaMesaPrincipalNo);
     }
     return repository.joinTables(leaderId, members, actorUid);
   }

@@ -13,6 +13,7 @@ import '../../orders/widgets/order_async_view.dart';
 import '../controllers/inventory_providers.dart';
 import '../models/inventory_models.dart';
 import '../widgets/inventory_dialogs.dart';
+import '../../../core/l10n/l10n.dart';
 
 /// Insumos (cocina): existencias, movimientos y recetas. Lo usan Cocina, Admin y
 /// Superadmin. Los costos solo los ven Admin y Superadmin: las pantallas que
@@ -20,15 +21,15 @@ import '../widgets/inventory_dialogs.dart';
 class SuppliesScreen extends StatelessWidget {
   const SuppliesScreen({super.key});
 
-  static const _tabs = [
-    ('Insumos', Icons.inventory_2),
-    ('Movimientos', Icons.swap_vert),
-    ('Recetas', Icons.menu_book),
+  static List<(String, IconData)> _tabsOf(BuildContext context) => [
+    (context.l10n.inventoryTabSupplies, Icons.inventory_2),
+    (context.l10n.inventoryTabMovements, Icons.swap_vert),
+    (context.l10n.inventoryTabRecipes, Icons.menu_book),
   ];
 
   @override
   Widget build(BuildContext context) => DefaultTabController(
-    length: _tabs.length,
+    length: _tabsOf(context).length,
     child: Column(
       children: [
         Material(
@@ -36,7 +37,10 @@ class SuppliesScreen extends StatelessWidget {
           child: TabBar(
             isScrollable: true,
             tabAlignment: TabAlignment.start,
-            tabs: [for (final t in _tabs) Tab(icon: Icon(t.$2), text: t.$1)],
+            tabs: [
+              for (final t in _tabsOf(context))
+                Tab(icon: Icon(t.$2), text: t.$1),
+            ],
           ),
         ),
         const Expanded(
@@ -68,9 +72,9 @@ class _SuppliesTabState extends ConsumerState<SuppliesTab> {
       return PageBody(
         child: ListView(
           children: [
-            const SectionHeader(
-              title: 'Insumos',
-              subtitle: 'Stock actual. El stock solo cambia con un movimiento.',
+            SectionHeader(
+              title: context.l10n.navSupplies,
+              subtitle: context.l10n.inventoryStockActualElStockSolo,
             ),
             Wrap(
               spacing: 8,
@@ -81,15 +85,15 @@ class _SuppliesTabState extends ConsumerState<SuppliesTab> {
                   icon: const Icon(Icons.add),
                   onPressed: () =>
                       showActionDialog(context, const SupplyDialog()),
-                  label: const Text('Nuevo insumo'),
+                  label: Text(context.l10n.inventoryNuevoInsumo),
                 ),
                 FilterPill(
-                  label: 'Todos (${all.length})',
+                  label: context.l10n.inventoryTodos(all.length),
                   selected: !_onlyLow,
                   onTap: () => setState(() => _onlyLow = false),
                 ),
                 FilterPill(
-                  label: 'Stock bajo ($low)',
+                  label: context.l10n.inventoryStockBajo(low),
                   selected: _onlyLow,
                   onTap: () => setState(() => _onlyLow = true),
                 ),
@@ -97,9 +101,9 @@ class _SuppliesTabState extends ConsumerState<SuppliesTab> {
             ),
             const SizedBox(height: 12),
             if (shown.isEmpty)
-              const StateMessage(
+              StateMessage(
                 icon: Icons.inventory_2,
-                title: 'No hay insumos para mostrar.',
+                title: context.l10n.inventoryNoHayInsumosParaMostrar,
               ),
             for (final s in shown) _SupplyCard(supply: s),
           ],
@@ -133,13 +137,22 @@ class _SupplyCard extends ConsumerWidget {
                 ),
               ),
               if (!supply.active)
-                const StatusPill('Inactivo', tone: StatusTone.neutral)
+                StatusPill(
+                  context.l10n.inventoryInactivo,
+                  tone: StatusTone.neutral,
+                )
               else if (supply.isOut)
-                const StatusPill('Agotado', tone: StatusTone.danger)
+                StatusPill(
+                  context.l10n.inventoryAgotado,
+                  tone: StatusTone.danger,
+                )
               else if (supply.isLow)
-                const StatusPill('Stock bajo', tone: StatusTone.warning),
+                StatusPill(
+                  context.l10n.inventoryStockBajo2,
+                  tone: StatusTone.warning,
+                ),
               IconButton(
-                tooltip: 'Editar',
+                tooltip: context.l10n.inventoryEditar,
                 icon: const Icon(Icons.edit),
                 onPressed: () =>
                     showActionDialog(context, SupplyDialog(supply: supply)),
@@ -147,7 +160,11 @@ class _SupplyCard extends ConsumerWidget {
             ],
           ),
           Text(
-            '${supply.stockLabel} · mínimo ${Qty.format(supply.minStock)} ${supply.unit.label}',
+            context.l10n.inventoryMinimo(
+              supply.stockLabel,
+              Qty.format(supply.minStock),
+              supply.unit.label,
+            ),
             style: TextStyle(color: AppColors.inkMuted),
           ),
           // El costo solo existe para la administración.
@@ -194,8 +211,11 @@ class _SupplyCostLine extends ConsumerWidget {
         Expanded(
           child: Text(
             cost == 0
-                ? 'Costo no registrado'
-                : '${context.money(cost)} por ${supply.unit.label}',
+                ? context.l10n.inventoryCostoNoRegistrado
+                : context.l10n.inventoryCostPerUnit(
+                    context.money(cost),
+                    supply.unit.label,
+                  ),
             style: TextStyle(color: AppColors.inkMuted),
           ),
         ),
@@ -204,7 +224,7 @@ class _SupplyCostLine extends ConsumerWidget {
             context,
             SupplyCostDialog(supply: supply, cost: cost),
           ),
-          child: const Text('Costo'),
+          child: Text(context.l10n.inventoryCosto),
         ),
       ],
     );
@@ -221,14 +241,14 @@ class MovementsTab extends ConsumerWidget {
     builder: (moves) => PageBody(
       child: ListView(
         children: [
-          const SectionHeader(
-            title: 'Movimientos',
-            subtitle: 'Los últimos 100. Son de solo lectura: no se editan ni se borran.',
+          SectionHeader(
+            title: context.l10n.inventoryMovimientos,
+            subtitle: context.l10n.inventoryLosUltimos100Son,
           ),
           if (moves.isEmpty)
-            const StateMessage(
+            StateMessage(
               icon: Icons.swap_vert,
-              title: 'Aún no hay movimientos.',
+              title: context.l10n.inventoryAunNoHayMovimientos,
             ),
           for (final m in moves)
             Card(
@@ -240,7 +260,7 @@ class MovementsTab extends ConsumerWidget {
                 title: Text('${m.kind.label} · ${m.supplyName}'),
                 subtitle: Text(
                   '${m.byName}${m.at == null ? '' : ' · ${LimaTime.formatDateTime(m.at!)}'}'
-                  '${m.orderId == null ? '' : '\nPedido ${m.orderId}'}'
+                  '${m.orderId == null ? '' : '\n${context.l10n.inventoryOrderRef(m.orderId!)}'}'
                   '${m.reason.isEmpty ? '' : '\n${m.reason}'}',
                 ),
                 isThreeLine: m.reason.isNotEmpty || m.orderId != null,
@@ -288,14 +308,14 @@ class RecipesTab extends ConsumerWidget {
           return PageBody(
             child: ListView(
               children: [
-                const SectionHeader(
-                  title: 'Recetas',
-                  subtitle: 'Insumos por porción de cada plato. El costo y el margen los ve la administración.',
+                SectionHeader(
+                  title: context.l10n.inventoryRecetas,
+                  subtitle: context.l10n.inventoryInsumosPorPorcionDe,
                 ),
                 if (menu.dishes.isEmpty)
-                  const StateMessage(
+                  StateMessage(
                     icon: Icons.menu_book,
-                    title: 'No hay platos en la carta.',
+                    title: context.l10n.inventoryNoHayPlatosEnLa,
                   ),
                 for (final d in menu.dishes)
                   if (actorIsAdminOf(ref))
@@ -344,7 +364,7 @@ class _RecipeRow extends StatelessWidget {
                   for (final i in r.ingredients)
                     '${Qty.format(i.qty)} ${supplies[i.supplyId]?.unit.label ?? ''} ${i.name}',
                 ].join(' · ')
-              : 'Sin receta',
+              : context.l10n.inventorySinReceta,
         ),
       ),
     );
@@ -380,9 +400,16 @@ class _AdminRecipeRow extends ConsumerWidget {
         ),
         subtitle: Text(
           has
-              ? '${r.ingredients.length} insumos · costo ${context.money(cost)} · precio ${context.money(price)} · '
-                    'margen ${context.money(price - cost)}${r.hasMissing(supplies) ? ' · ⚠ falta un insumo' : ''}'
-              : 'Sin receta · precio ${context.money(price)}',
+              ? context.l10n.inventoryRecipeSummary(
+                      r.ingredients.length,
+                      context.money(cost),
+                      context.money(price),
+                      context.money(price - cost),
+                    ) +
+                    (r.hasMissing(supplies)
+                        ? ' · ⚠ ${context.l10n.inventoryMissingSupply}'
+                        : '')
+              : context.l10n.inventorySinRecetaPrecio(context.money(price)),
         ),
         trailing: TextButton(
           onPressed: () => showActionDialog(
@@ -396,7 +423,11 @@ class _AdminRecipeRow extends ConsumerWidget {
               recipe: recipe,
             ),
           ),
-          child: Text(has ? 'Editar' : 'Crear'),
+          child: Text(
+            has
+                ? context.l10n.inventoryEditar
+                : context.l10n.enumPermissionActionCreate,
+          ),
         ),
       ),
     );

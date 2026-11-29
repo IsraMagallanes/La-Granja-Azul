@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../controllers/menu_providers.dart';
+import '../../../core/l10n/l10n.dart';
 
 /// Fotografía de un plato; llena el espacio disponible. Prioridad: [bytes]
 /// (foto aún sin guardar), la foto guardada del plato ([dishId]) y por último
@@ -23,12 +24,12 @@ class DishImage extends ConsumerWidget {
   final Uint8List? bytes;
   final double? height;
 
-  static Widget get _placeholder => ColoredBox(
+  static Widget _placeholder(BuildContext context) => ColoredBox(
     color: AppColors.blueSoft,
     child: Center(
       child: Icon(
         Icons.restaurant,
-        semanticLabel: 'Imagen no disponible',
+        semanticLabel: context.l10n.menuImagenNoDisponible,
         size: 40,
         color: AppColors.blue,
       ),
@@ -49,22 +50,22 @@ class DishImage extends ConsumerWidget {
           ? Image.memory(
               photo,
               fit: BoxFit.cover,
-              errorBuilder: (_, _, _) => _placeholder,
+              errorBuilder: (context, _, _) => _placeholder(context),
             )
           : stored?.isLoading == true
           ? const Center(child: CircularProgressIndicator())
-          : _fromUrl(),
+          : _fromUrl(context),
     );
   }
 
-  Widget _fromUrl() => url.trim().isEmpty
-      ? _placeholder
+  Widget _fromUrl(BuildContext context) => url.trim().isEmpty
+      ? _placeholder(context)
       : Image.network(
           url,
           fit: BoxFit.cover,
           loadingBuilder: (context, child, progress) => progress == null
               ? child
               : const Center(child: CircularProgressIndicator()),
-          errorBuilder: (_, _, _) => _placeholder,
+          errorBuilder: (context, _, _) => _placeholder(context),
         );
 }

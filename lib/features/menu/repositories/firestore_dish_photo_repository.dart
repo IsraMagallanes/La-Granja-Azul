@@ -6,6 +6,7 @@ import '../../../core/config/firestore_paths.dart';
 import '../../../core/error/app_failure.dart';
 import '../../../core/error/error_mapper.dart';
 import 'dish_photo_repository.dart';
+import '../../../core/l10n/current_l10n.dart';
 
 class FirestoreDishPhotoRepository implements DishPhotoRepository {
   FirestoreDishPhotoRepository(this._firestore);
@@ -44,9 +45,7 @@ class FirestoreDishPhotoRepository implements DishPhotoRepository {
       Error.throwWithStackTrace(
         failure.code == 'permission-denied'
             ? AppFailure(
-                'Firestore denegó $what. Se requiere un perfil admin o '
-                'superadmin activo, una foto de hasta 100 KB y las reglas '
-                'publicadas.',
+                currentL10n.msgMenuFirestoreDenegoSeRequiere(what),
                 code: failure.code,
               )
             : failure,

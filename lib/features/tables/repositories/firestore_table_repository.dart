@@ -5,6 +5,7 @@ import '../../../core/error/app_failure.dart';
 import '../../audit/models/audit_entry.dart';
 import '../models/restaurant_table.dart';
 import 'table_repository.dart';
+import '../../../core/l10n/current_l10n.dart';
 
 class FirestoreTableRepository implements TableRepository {
   FirestoreTableRepository(this._db);
@@ -28,21 +29,17 @@ class FirestoreTableRepository implements TableRepository {
     final ref = _db.collection(FirestorePaths.mesas).doc(number);
     final snapshot = await tx.get(ref);
     if (create && snapshot.exists) {
-      throw const AppFailure('Ya existe una mesa con ese número.');
+      throw AppFailure(currentL10n.msgTableYaExisteUnaMesa);
     }
     if (!create && !snapshot.exists) {
-      throw const AppFailure('La mesa ya no existe.');
+      throw AppFailure(currentL10n.msgTableLaMesaYaNo);
     }
     final current = snapshot.data();
     if (!active && current?['pedidoActivo'] != null) {
-      throw const AppFailure(
-        'No puedes desactivar una mesa con pedido activo.',
-      );
+      throw AppFailure(currentL10n.msgTableNoPuedesDesactivarUna2);
     }
     if (!active && (current?['unidaA'] != null || _hasGroup(current))) {
-      throw const AppFailure(
-        'No puedes desactivar una mesa unida: sepárala primero.',
-      );
+      throw AppFailure(currentL10n.msgTableNoPuedesDesactivarUna);
     }
     tx.set(ref, {
       'numero': number,
@@ -74,7 +71,7 @@ class FirestoreTableRepository implements TableRepository {
     final actor = (await tx.get(
       _db.collection(FirestorePaths.usuarios).doc(actorUid),
     )).data();
-    if (actor == null) throw const AppFailure('No se encontró tu perfil.');
+    if (actor == null) throw AppFailure(currentL10n.msgCashierNoSeEncontroTu);
     final ref = _db.collection(FirestorePaths.auditoria).doc();
     tx.set(ref, {
       'accion': action,
@@ -139,13 +136,10 @@ class FirestoreTableRepository implements TableRepository {
           for (final m in (leader?['grupo'] as List?) ?? const []) '$m',
         ];
         if (leader == null || members.isEmpty) {
-          throw const AppFailure('Esta mesa no tiene un grupo.');
+          throw AppFailure(currentL10n.msgTableEstaMesaNoTiene);
         }
         if (leader['pedidoActivo'] != null) {
-          throw const AppFailure(
-            'El grupo tiene un pedido activo: cóbralo o cancélalo antes de '
-            'separar las mesas.',
-          );
+          throw AppFailure(currentL10n.msgTableElGrupoTieneUn);
         }
         final audit = await _audit(
           tx,

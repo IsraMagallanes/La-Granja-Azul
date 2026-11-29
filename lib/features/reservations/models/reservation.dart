@@ -1,14 +1,21 @@
 import '../../users/models/app_user.dart';
+import '../../../core/l10n/current_l10n.dart';
 
 enum ReservationStatus {
-  pendiente('Pendiente'),
-  confirmada('Confirmada'),
-  cumplida('Cumplida'),
-  cancelada('Cancelada'),
-  noAsistio('No asistió');
+  pendiente,
+  confirmada,
+  cumplida,
+  cancelada,
+  noAsistio;
 
-  const ReservationStatus(this.label);
-  final String label;
+  /// Etiqueta en el idioma activo.
+  String get label => switch (this) {
+    pendiente => currentL10n.enumReservationStatusPendiente,
+    confirmada => currentL10n.enumReservationStatusConfirmada,
+    cumplida => currentL10n.enumReservationStatusCumplida,
+    cancelada => currentL10n.enumReservationStatusCancelada,
+    noAsistio => currentL10n.enumReservationStatusNoAsistio,
+  };
 
   /// Aún puede cambiar (editarse, confirmarse, sentarse o cancelarse).
   bool get open => this == pendiente || this == confirmada;

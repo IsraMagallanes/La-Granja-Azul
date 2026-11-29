@@ -14,6 +14,7 @@ import '../../features/auth/screens/access_denied_screen.dart';
 import '../../features/auth/screens/forgot_password_screen.dart';
 import '../../features/auth/screens/login_screen.dart';
 import '../../features/auth/screens/verify_email_screen.dart';
+import '../../features/business/screens/about_screen.dart';
 import '../../features/cashier/screens/cashier_screen.dart';
 import '../../features/inventory/screens/purchasing_screen.dart';
 import '../../features/inventory/screens/supplies_screen.dart';
@@ -82,6 +83,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: AppRoute.publicMenu.path,
         builder: (_, _) => const PublicMenuScreen(),
+      ),
+      GoRoute(
+        path: AppRoute.about.path,
+        builder: (_, _) => const AboutScreen(),
       ),
       GoRoute(
         path: AppRoute.login.path,

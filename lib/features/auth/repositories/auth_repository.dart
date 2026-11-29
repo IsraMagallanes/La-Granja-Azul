@@ -23,6 +23,8 @@ class AuthAccount {
   int get hashCode => Object.hash(uid, email, emailVerified);
 }
 
+/// Contrato de autenticación (inicio de sesión, verificación de correo y
+/// recuperación de contraseña). Lo implementa [FirebaseAuthRepository].
 abstract interface class AuthRepository {
   /// Cuenta autenticada o `null` si no hay sesión. Emite también cuando
   /// cambia la verificación del correo (tras `reloadAccount`).

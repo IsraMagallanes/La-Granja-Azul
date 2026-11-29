@@ -1,3 +1,4 @@
+import '../../../core/l10n/current_l10n.dart';
 import '../../../core/validators/validators.dart';
 import '../models/identity_models.dart';
 import 'identity_lookup_provider.dart';
@@ -27,9 +28,9 @@ class IdentityLookupService {
     }
     final provider = _providers[kind];
     if (provider == null) {
-      throw const IdentityLookupException(
+      throw IdentityLookupException(
         IdentityFailureKind.notConfigured,
-        'La consulta automática no está configurada.',
+        currentL10n.msgIdentityNotConfigured,
       );
     }
     return provider.lookup(kind, clean);

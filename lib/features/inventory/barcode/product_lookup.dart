@@ -3,14 +3,21 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+import '../../../core/l10n/current_l10n.dart';
+
 /// Servicio del que procede el nombre y la imagen de un producto.
 enum ProductSource {
-  openFoodFacts('openfoodfacts', 'Open Food Facts'),
-  upcItemDb('upcitemdb', 'UPCitemdb');
+  openFoodFacts('openfoodfacts'),
+  upcItemDb('upcitemdb');
 
-  const ProductSource(this.value, this.label);
+  const ProductSource(this.value);
+
+  /// Etiqueta en el idioma activo.
+  String get label => switch (this) {
+    openFoodFacts => currentL10n.enumProductSourceOpenFoodFacts,
+    upcItemDb => currentL10n.enumProductSourceUpcItemDb,
+  };
   final String value;
-  final String label;
 }
 
 /// Lo único que se toma de las bases de datos: nombre e imagen (URL).
@@ -24,13 +31,17 @@ class ProductInfo {
 
 /// Por qué un servicio no devolvió un producto.
 enum LookupIssue {
-  notFound('no tiene este producto'),
-  offline('sin conexión'),
-  rateLimited('límite de consultas alcanzado'),
-  unavailable('no está disponible ahora');
+  notFound,
+  offline,
+  rateLimited,
+  unavailable;
 
-  const LookupIssue(this.text);
-  final String text;
+  String get text => switch (this) {
+    notFound => currentL10n.lookupIssueNotFound,
+    offline => currentL10n.lookupIssueOffline,
+    rateLimited => currentL10n.lookupIssueRateLimited,
+    unavailable => currentL10n.lookupIssueUnavailable,
+  };
 }
 
 class LookupOutcome {
@@ -264,14 +275,14 @@ class ProductLookupResult {
   String get message {
     if (product != null) return '';
     if (offline) {
-      return 'Sin conexión: no se pudo consultar el producto. Puedes '
-          'continuar manualmente.';
+      return currentL10n.msgInventorySinConexionNoSe;
     }
     final detail = [
       for (final e in issues.entries) '${e.key.label} ${e.value.text}',
     ].join('; ');
-    return 'No se encontró el producto${detail.isEmpty ? '' : ' ($detail)'}. '
-        'Continúa con el formulario manual.';
+    return detail.isEmpty
+        ? currentL10n.lookupNoProduct
+        : currentL10n.lookupNoProductDetail(detail);
   }
 }
 

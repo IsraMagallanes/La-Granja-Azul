@@ -12,11 +12,22 @@ import '../../orders/models/order_item.dart';
 import '../../orders/models/restaurant_order.dart';
 import '../controllers/cash_providers.dart';
 import '../models/cash_models.dart';
+import '../models/payment_plan.dart';
 import '../../../core/widgets/app_dialog.dart';
+import '../../../core/widgets/app_dropdown.dart';
+import '../../../core/l10n/l10n.dart';
+import 'receipt_section.dart';
 
-/// Cobro de un pedido entregado: detalle, total, método de pago y, en efectivo,
-/// el monto recibido con su vuelto. Si el cobro falla el diálogo se queda
-/// abierto con el motivo y la mesa sigue ocupada.
+/// Una fila del pago mixto: un método y el importe que se cobra con él.
+class _Line {
+  _Line(this.method) : amount = TextEditingController();
+  PaymentMethod method;
+  final TextEditingController amount;
+}
+
+/// Cobro de un pedido entregado: detalle, total, método de pago (único o
+/// mixto) y los datos del comprobante que pide el cliente. Si el cobro falla el
+/// diálogo se queda abierto con el motivo y la mesa sigue ocupada.
 class ChargeDialog extends ConsumerStatefulWidget {
   const ChargeDialog({super.key, required this.order});
   final RestaurantOrder order;
@@ -25,180 +36,459 @@ class ChargeDialog extends ConsumerStatefulWidget {
 }
 
 class _ChargeDialogState extends ConsumerState<ChargeDialog> {
+  /// Un renglón por método: efectivo, tarjeta, Yape y Plin.
+  static const _maxLines = 4;
+
+  final _form = GlobalKey<FormState>();
   PaymentMethod _method = PaymentMethod.efectivo;
+  bool _mixed = false;
   final _received = TextEditingController();
+  final _cashReceivedMixed = TextEditingController();
+  final _lines = <_Line>[];
+  final _receipt = ReceiptDraft();
   bool _busy = false;
   String? _error;
 
   @override
   void dispose() {
     _received.dispose();
+    _cashReceivedMixed.dispose();
+    for (final l in _lines) {
+      l.amount.dispose();
+    }
+    _receipt.dispose();
     super.dispose();
   }
 
-  Future<void> _charge(int total) async {
-    final session = ref.read(sessionProvider).value;
-    if (session is! Authenticated) return;
-    final received = _method.isCash ? Money.parse(_received.text) : total;
-    if (received == null) {
-      setState(() => _error = 'Indica el efectivo recibido, p. ej. 50.00.');
-      return;
+  // ---------------------------------------------------------------- reparto
+
+  void _startMixed() {
+    for (final l in _lines) {
+      l.amount.dispose();
     }
+    _lines
+      ..clear()
+      ..add(_Line(PaymentMethod.efectivo))
+      ..add(_Line(PaymentMethod.yape));
+    setState(() {
+      _mixed = true;
+      _error = null;
+    });
+  }
+
+  Set<PaymentMethod> get _used => {for (final l in _lines) l.method};
+
+  void _addLine() {
+    final free = PaymentMethod.values.where((m) => !_used.contains(m));
+    if (free.isEmpty) return;
+    setState(() => _lines.add(_Line(free.first)));
+  }
+
+  void _removeLine(_Line line) => setState(() {
+    _lines.remove(line);
+    line.amount.dispose();
+  });
+
+  /// Pone en la fila lo que falta para completar el total.
+  void _fillRemaining(_Line line, int total) {
+    final others = _lines
+        .where((l) => l != line)
+        .fold<int>(0, (a, l) => a + (Money.parse(l.amount.text) ?? 0));
+    final left = total - others;
+    if (left <= 0) return;
+    setState(() => line.amount.text = (left / 100).toStringAsFixed(2));
+  }
+
+  /// El reparto con lo digitado; `null` si algún importe no es válido.
+  PaymentPlan? _plan(int total) {
+    if (!_mixed) {
+      return PaymentPlan(
+        total: total,
+        lines: {_method: total},
+        cashReceived: _method.isCash ? Money.parse(_received.text) : null,
+      );
+    }
+    final lines = <PaymentMethod, int>{};
+    for (final l in _lines) {
+      final cents = Money.parse(l.amount.text);
+      if (cents == null) return null;
+      lines[l.method] = cents;
+    }
+    final cashText = _cashReceivedMixed.text.trim();
+    final received = cashText.isEmpty ? null : Money.parse(cashText);
+    if (cashText.isNotEmpty && received == null) return null;
+    return PaymentPlan(total: total, lines: lines, cashReceived: received);
+  }
+
+  /// Motivo por el que todavía no se puede cobrar, o `null`.
+  String? _blocker(int total) {
+    final l = context.l10n;
+    if (!_mixed) {
+      if (_method.isCash && Money.parse(_received.text) == null) {
+        return l.cashierEnterReceivedCash;
+      }
+      return _plan(total)?.error;
+    }
+    if (_lines.length < 2) return l.cashierMixtoMinimoDos;
+    final plan = _plan(total);
+    if (plan == null) return l.cashierImporteInvalido;
+    return plan.error;
+  }
+
+  // ------------------------------------------------------------------ cobro
+
+  Future<void> _charge() async {
+    final session = ref.read(sessionProvider).value;
+    if (session is! Authenticated || _busy) return;
+    if (!(_form.currentState?.validate() ?? false)) return;
+    final request = _receipt.toRequest();
+    final messenger = ScaffoldMessenger.of(context);
+    final navigator = Navigator.of(context);
+    final l = context.l10n;
     setState(() {
       _busy = true;
       _error = null;
     });
     try {
+      PaymentPlan? built;
       final change = await ref
           .read(cashServiceProvider)
           .charge(
             order: widget.order,
             box: ref.read(openBoxProvider).value,
-            method: _method,
-            receivedCents: received,
+            planFor: (total) {
+              final blocker = _blocker(total);
+              if (blocker != null) throw _Invalid(blocker);
+              return built = _plan(total)!;
+            },
+            receipt: request,
             actorUid: session.user.uid,
           );
       if (!mounted) return;
-      Navigator.pop(context);
-      ScaffoldMessenger.of(context).showSnackBar(
+      final shown = built?.cashAmount != 0 ? change : 0;
+      final place = widget.order.placeLabel;
+      navigator.pop();
+      messenger.showSnackBar(
         SnackBar(
           content: Text(
-            '${widget.order.kind.hasTable ? '${widget.order.placeLabel} cobrada y liberada.' : '${widget.order.placeLabel} cobrado.'}'
-            '${_method.isCash ? ' Vuelto: ${context.money(change)}' : ''}',
+            '${widget.order.kind.hasTable ? '$place cobrada y liberada.' : '$place cobrado.'}'
+            '${shown > 0 ? ' ${l.cashierVuelto2(_moneyOf(shown))}' : ''}'
+            '${request == null ? '' : ' ${l.receiptSolicitudRegistrada(request.type.label)}'}',
           ),
         ),
       );
     } catch (e) {
-      if (mounted) setState(() => _error = ErrorMapper.map(e).message);
+      final message = e is _Invalid ? e.message : ErrorMapper.map(e).message;
+      if (mounted) setState(() => _error = message);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  String _moneyOf(int cents) => context.money(cents);
+
+  // ------------------------------------------------------------------ vista
+
+  Widget _singleDetail(BuildContext context, int? total) {
+    if (!_method.isCash) return const SizedBox.shrink();
+    final received = Money.parse(_received.text);
+    final change = total != null && received != null && received >= total
+        ? received - total
+        : null;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        TextField(
+          controller: _received,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          decoration: InputDecoration(
+            labelText: context.l10n.cashierEfectivoRecibidoS,
+          ),
+          onChanged: (_) => setState(() {}),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          change != null
+              ? context.l10n.cashierVuelto2(context.money(change))
+              : received != null && total != null
+              ? context.l10n.cashierFalta(context.money(total - received))
+              : context.l10n.cashierChangeNone,
+          style: const TextStyle(fontWeight: FontWeight.w700),
+        ),
+      ],
+    );
+  }
+
+  Widget _mixedDetail(BuildContext context, int? total) {
+    final l = context.l10n;
+    final plan = total == null ? null : _plan(total);
+    final assigned = _lines.fold<int>(
+      0,
+      (a, line) => a + (Money.parse(line.amount.text) ?? 0),
+    );
+    final remaining = total == null ? null : total - assigned;
+    final hasCash = _used.contains(PaymentMethod.efectivo);
+    final color = remaining == null
+        ? AppColors.inkMuted
+        : remaining == 0
+        ? AppColors.successFg
+        : remaining > 0
+        ? AppColors.warnFg
+        : AppColors.dangerFg;
+    final status = remaining == null
+        ? ''
+        : remaining == 0
+        ? l.cashierPagoCompleto
+        : remaining > 0
+        ? l.cashierFalta(context.money(remaining))
+        : l.cashierExcede(context.money(-remaining));
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (final (i, line) in _lines.indexed)
+          Padding(
+            key: ValueKey('mixed-line-$i'),
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Row(
+              children: [
+                Expanded(
+                  flex: 5,
+                  child: AppDropdown<PaymentMethod>(
+                    key: ObjectKey(line),
+                    initialValue: line.method,
+                    items: [
+                      for (final m in PaymentMethod.values)
+                        if (m == line.method || !_used.contains(m))
+                          DropdownMenuItem(value: m, child: Text(m.label)),
+                    ],
+                    onChanged: _busy
+                        ? null
+                        : (m) => setState(() => line.method = m ?? line.method),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  flex: 5,
+                  child: TextField(
+                    controller: line.amount,
+                    enabled: !_busy,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    decoration: InputDecoration(labelText: l.cashierImporteS),
+                    onChanged: (_) => setState(() {}),
+                  ),
+                ),
+                IconButton(
+                  tooltip: l.cashierCompletarImporte,
+                  icon: const Icon(Icons.vertical_align_bottom),
+                  onPressed: _busy || total == null
+                      ? null
+                      : () => _fillRemaining(line, total),
+                ),
+                IconButton(
+                  tooltip: l.cashierQuitarMetodo,
+                  icon: const Icon(Icons.delete_outline),
+                  onPressed: _busy || _lines.length <= 2
+                      ? null
+                      : () => _removeLine(line),
+                ),
+              ],
+            ),
+          ),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            icon: const Icon(Icons.add),
+            onPressed: _busy || _lines.length >= _maxLines ? null : _addLine,
+            label: Text(l.cashierAgregarMetodo),
+          ),
+        ),
+        const SizedBox(height: 4),
+        Row(
+          children: [
+            Expanded(child: Text(l.cashierAsignado(context.money(assigned)))),
+            Text(
+              status,
+              key: const ValueKey('mixed-status'),
+              style: TextStyle(fontWeight: FontWeight.w800, color: color),
+            ),
+          ],
+        ),
+        if (hasCash) ...[
+          const SizedBox(height: 8),
+          TextField(
+            key: const ValueKey('mixed-cash-received'),
+            controller: _cashReceivedMixed,
+            enabled: !_busy,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: InputDecoration(
+              labelText: l.cashierEfectivoRecibidoOpcional,
+              helperText: l.cashierEfectivoRecibidoAyuda,
+            ),
+            onChanged: (_) => setState(() {}),
+          ),
+          if (plan != null && plan.change > 0)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                l.cashierVuelto2(context.money(plan.change)),
+                style: const TextStyle(fontWeight: FontWeight.w700),
+              ),
+            ),
+        ],
+      ],
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final items = ref.watch(orderItemsProvider(widget.order.id));
     final total = items.value == null ? null : orderTotal(items.value!);
-    final received = Money.parse(_received.text);
-    final change = total != null && received != null && received >= total
-        ? received - total
-        : null;
+    final blocker = total == null ? null : _blocker(total);
+    // En pago mixto el motivo se muestra siempre; en pago único, solo el error
+    // devuelto por el intento de cobro.
+    final shownError = _error ?? (_mixed ? blocker : null);
     return PopScope(
       canPop: !_busy,
       child: AppDialog(
         icon: Icons.point_of_sale,
-        title: Text('Cobrar · ${widget.order.placeLabel}'),
+        title: Text(context.l10n.cashierCobrar2(widget.order.placeLabel)),
         content: SizedBox(
           width: 460,
           child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('Atendió: ${widget.order.waiterName}'),
-                const SizedBox(height: 8),
-                items.when(
-                  loading: () => const LinearProgressIndicator(),
-                  error: (e, _) => Text(ErrorMapper.map(e).message),
-                  data: (list) => Column(
-                    children: [
-                      for (final item in list)
-                        Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 2),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: Text('${item.quantity} × ${item.name}'),
-                              ),
-                              Text(context.money(item.subtotalCents)),
-                            ],
+            child: Form(
+              key: _form,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(context.l10n.cashierAtendio(widget.order.waiterName)),
+                  const SizedBox(height: 8),
+                  items.when(
+                    loading: () => const LinearProgressIndicator(),
+                    error: (e, _) => Text(ErrorMapper.map(e).message),
+                    data: (list) => Column(
+                      children: [
+                        for (final item in list)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 2),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    '${item.quantity} × ${item.name}',
+                                  ),
+                                ),
+                                Text(context.money(item.subtotalCents)),
+                              ],
+                            ),
                           ),
-                        ),
-                      const Divider(),
-                      Row(
-                        children: [
-                          const Expanded(
-                            child: Text(
-                              'Total',
+                        const Divider(),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                context.l10n.cashierTotal,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 18,
+                                ),
+                              ),
+                            ),
+                            Text(
+                              context.money(orderTotal(list)),
                               style: TextStyle(
                                 fontWeight: FontWeight.w800,
                                 fontSize: 18,
+                                color: AppColors.blue,
                               ),
                             ),
-                          ),
-                          Text(
-                            context.money(orderTotal(list)),
-                            style: TextStyle(
-                              fontWeight: FontWeight.w800,
-                              fontSize: 18,
-                              color: AppColors.blue,
-                            ),
-                          ),
-                        ],
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    context.l10n.cashierMetodoDePago,
+                    style: const TextStyle(fontWeight: FontWeight.w800),
+                  ),
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 4,
+                    children: [
+                      for (final m in PaymentMethod.values)
+                        ChoiceChip(
+                          label: Text(m.label),
+                          selected: !_mixed && m == _method,
+                          onSelected: _busy
+                              ? null
+                              : (_) => setState(() {
+                                  _mixed = false;
+                                  _method = m;
+                                  _error = null;
+                                }),
+                        ),
+                      ChoiceChip(
+                        key: const ValueKey('method-mixto'),
+                        label: Text(context.l10n.cashierMixto),
+                        selected: _mixed,
+                        onSelected: _busy || _mixed
+                            ? null
+                            : (_) => _startMixed(),
                       ),
                     ],
                   ),
-                ),
-                const SizedBox(height: 12),
-                Wrap(
-                  spacing: 8,
-                  children: [
-                    for (final m in PaymentMethod.values)
-                      ChoiceChip(
-                        label: Text(m.label),
-                        selected: m == _method,
-                        onSelected: _busy
-                            ? null
-                            : (_) => setState(() => _method = m),
+                  const SizedBox(height: 8),
+                  if (_mixed)
+                    _mixedDetail(context, total)
+                  else
+                    _singleDetail(context, total),
+                  const SizedBox(height: 12),
+                  ReceiptSection(
+                    draft: _receipt,
+                    enabled: !_busy,
+                    onChanged: () => setState(() {}),
+                  ),
+                  if (shownError != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: Text(
+                        shownError,
+                        key: const ValueKey('charge-error'),
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.error,
+                        ),
                       ),
-                  ],
-                ),
-                if (_method.isCash) ...[
-                  TextField(
-                    controller: _received,
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
                     ),
-                    decoration: const InputDecoration(
-                      labelText: 'Efectivo recibido (S/)',
-                    ),
-                    onChanged: (_) => setState(() {}),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    change != null
-                        ? 'Vuelto: ${context.money(change)}'
-                        : received != null && total != null
-                        ? 'Falta ${context.money(total - received)}'
-                        : 'Vuelto: —',
-                    style: const TextStyle(fontWeight: FontWeight.w700),
-                  ),
                 ],
-                if (_error != null)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: Text(
-                      _error!,
-                      style: TextStyle(
-                        color: Theme.of(context).colorScheme.error,
-                      ),
-                    ),
-                  ),
-              ],
+              ),
             ),
           ),
         ),
         actions: [
           TextButton(
             onPressed: _busy ? null : () => Navigator.pop(context),
-            child: const Text('Volver'),
+            child: Text(context.l10n.commonBack),
           ),
           FilledButton(
-            onPressed: _busy || total == null ? null : () => _charge(total),
-            child: Text(_busy ? 'Cobrando…' : 'Confirmar cobro'),
+            onPressed: _busy || total == null || blocker != null
+                ? null
+                : _charge,
+            child: Text(
+              _busy ? 'Cobrando…' : context.l10n.cashierConfirmarCobro,
+            ),
           ),
         ],
       ),
     );
   }
+}
+
+/// Un reparto que no se puede cobrar (se muestra tal cual, sin mapearlo).
+class _Invalid implements Exception {
+  const _Invalid(this.message);
+  final String message;
 }

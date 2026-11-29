@@ -2,16 +2,21 @@ import '../../../core/time/lima_time.dart';
 import '../../staff/models/staff_member.dart';
 import '../models/attendance_models.dart';
 import '../models/schedule.dart';
+import '../../../core/l10n/current_l10n.dart';
 
 enum DayStatus {
-  puntual('Puntual'),
-  tardanza('Tardanza'),
-  ausente('Ausente'),
-  pendiente('Aún no inicia');
+  puntual,
+  tardanza,
+  ausente,
+  pendiente;
 
-  const DayStatus(this.label);
-
-  final String label;
+  /// Etiqueta en el idioma activo.
+  String get label => switch (this) {
+    puntual => currentL10n.enumDayStatusPuntual,
+    tardanza => currentL10n.enumDayStatusTardanza,
+    ausente => currentL10n.enumDayStatusAusente,
+    pendiente => currentL10n.enumDayStatusPendiente,
+  };
 }
 
 /// Situación de un trabajador con turno en el día consultado.

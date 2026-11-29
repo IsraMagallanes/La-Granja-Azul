@@ -173,7 +173,11 @@ class _Check {
     );
     await inventory.saveRecipe(id, [
       for (var i = 0; i < supplies; i++)
-        RecipeIngredient(supplyId: supplyIds[i], name: supplyNames[i], qty: qty),
+        RecipeIngredient(
+          supplyId: supplyIds[i],
+          name: supplyNames[i],
+          qty: qty,
+        ),
     ], actorUid: uid);
   }
 
@@ -224,7 +228,8 @@ class _Check {
             ..detail = 'Sin motivo debía rechazarse y pasó.';
           return;
         } on AppFailure catch (e) {
-          result.detail = 'Sin motivo: APP rechaza («${e.code ?? e.message}»). ';
+          result.detail =
+              'Sin motivo: APP rechaza («${e.code ?? e.message}»). ';
         }
       }
       await orders.advanceKitchen(
@@ -266,8 +271,8 @@ class _Check {
     for (final r in results) {
       final id = r.orderId;
       if (id == null) continue;
-      r.markerExists = (await db.collection('descuentosInventario').doc(id).get())
-          .exists;
+      r.markerExists =
+          (await db.collection('descuentosInventario').doc(id).get()).exists;
       if (r.label.contains('forzado')) {
         r.exceptionExists =
             (await db.collection('excepcionesInventario').doc(id).get()).exists;

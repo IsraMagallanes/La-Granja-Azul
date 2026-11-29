@@ -13,6 +13,7 @@ import 'dish_image.dart';
 import '../../../core/widgets/app_dialog.dart';
 import '../../../core/widgets/form_kit.dart';
 import '../../../core/widgets/app_dropdown.dart';
+import '../../../core/l10n/l10n.dart';
 
 /// Un solo formulario por diálogo; mantiene el borrador y el estado de guardado.
 class MenuEditor extends ConsumerStatefulWidget {
@@ -152,7 +153,11 @@ class _MenuEditorState extends ConsumerState<MenuEditor> {
       canPop: !_saving,
       child: AppDialog(
         icon: Icons.restaurant_menu,
-        title: Text(widget.isDish ? 'Editar plato' : 'Editar categoría'),
+        title: Text(
+          widget.isDish
+              ? context.l10n.menuEditarPlato
+              : context.l10n.menuEditarCategoria,
+        ),
         content: SizedBox(
           width: 480,
           child: SingleChildScrollView(
@@ -163,15 +168,17 @@ class _MenuEditorState extends ConsumerState<MenuEditor> {
                 children: [
                   TextFormField(
                     controller: _name,
-                    decoration: const InputDecoration(labelText: 'Nombre'),
+                    decoration: InputDecoration(
+                      labelText: context.l10n.inventoryNombre,
+                    ),
                     validator: (v) => MenuValidation.requiredText(v),
                   ),
                   if (widget.isDish) ...[
                     TextFormField(
                       controller: _description,
                       maxLines: 3,
-                      decoration: const InputDecoration(
-                        labelText: 'Descripción',
+                      decoration: InputDecoration(
+                        labelText: context.l10n.menuDescripcion,
                       ),
                       validator: (v) =>
                           MenuValidation.requiredText(v, max: 2000),
@@ -180,7 +187,9 @@ class _MenuEditorState extends ConsumerState<MenuEditor> {
                       initialValue: categories.any((c) => c.id == _categoryId)
                           ? _categoryId
                           : null,
-                      decoration: const InputDecoration(labelText: 'Categoría'),
+                      decoration: InputDecoration(
+                        labelText: context.l10n.menuCategoria,
+                      ),
                       items: [
                         for (final category in categories)
                           DropdownMenuItem(
@@ -191,13 +200,14 @@ class _MenuEditorState extends ConsumerState<MenuEditor> {
                           ),
                       ],
                       onChanged: (v) => _categoryId = v,
-                      validator: (v) =>
-                          v == null ? 'Selecciona una categoría.' : null,
+                      validator: (v) => v == null
+                          ? context.l10n.menuSeleccionaUnaCategoria
+                          : null,
                     ),
                     TextFormField(
                       controller: _price,
-                      decoration: const InputDecoration(
-                        labelText: 'Precio (S/)',
+                      decoration: InputDecoration(
+                        labelText: context.l10n.menuPrecioS,
                       ),
                       keyboardType: const TextInputType.numberWithOptions(
                         decimal: true,
@@ -235,10 +245,10 @@ class _MenuEditorState extends ConsumerState<MenuEditor> {
                               : const Icon(Icons.add_a_photo_outlined),
                           label: Text(
                             _processingPhoto
-                                ? 'Procesando...'
+                                ? context.l10n.menuProcesando
                                 : _hasPhoto
-                                ? 'Cambiar foto'
-                                : 'Elegir foto',
+                                ? context.l10n.menuCambiarFoto
+                                : context.l10n.menuElegirFoto,
                           ),
                         ),
                         if (_hasPhoto)
@@ -250,22 +260,21 @@ class _MenuEditorState extends ConsumerState<MenuEditor> {
                                     _removePhoto = true;
                                   }),
                             icon: const Icon(Icons.delete_outline),
-                            label: const Text('Quitar foto'),
+                            label: Text(context.l10n.menuQuitarFoto),
                           ),
                       ],
                     ),
-                    const Padding(
+                    Padding(
                       padding: EdgeInsets.only(top: 4),
                       child: Text(
-                        'La foto se reduce automáticamente (máx. 100 KB). '
-                        'Si no hay foto se usa la URL, si la hay.',
+                        context.l10n.menuLaFotoSeReduce,
                         style: TextStyle(fontSize: 12),
                       ),
                     ),
                     TextFormField(
                       controller: _image,
-                      decoration: const InputDecoration(
-                        labelText: 'URL HTTPS de la imagen (opcional)',
+                      decoration: InputDecoration(
+                        labelText: context.l10n.menuUrlHttpsDeLaImagen,
                       ),
                       validator: MenuValidation.optionalImageUrl,
                       onChanged: (_) => setState(() {}),
@@ -274,15 +283,15 @@ class _MenuEditorState extends ConsumerState<MenuEditor> {
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
                     title: Text(
-                      widget.isDish ? 'Disponible' : 'Categoría activa',
+                      widget.isDish
+                          ? context.l10n.menuDisponible
+                          : context.l10n.menuCategoriaActiva,
                     ),
                     value: _enabled,
                     onChanged: (v) => setState(() => _enabled = v),
                   ),
                   if (!widget.isDish)
-                    const Text(
-                      'Al desactivar la categoría se ocultan todos sus platos de la carta pública. Los platos conservan su categoría y reaparecen al reactivarla.',
-                    ),
+                    Text(context.l10n.menuAlDesactivarLaCategoria),
                   if (_error != null)
                     Text(
                       _error!,
@@ -298,11 +307,13 @@ class _MenuEditorState extends ConsumerState<MenuEditor> {
         actions: [
           TextButton(
             onPressed: _saving ? null : () => Navigator.pop(context),
-            child: const Text('Cancelar'),
+            child: Text(context.l10n.commonCancel),
           ),
           FilledButton(
             onPressed: _saving ? null : _save,
-            child: Text(_saving ? 'Guardando...' : 'Guardar'),
+            child: Text(
+              _saving ? context.l10n.menuGuardando : context.l10n.commonSave,
+            ),
           ),
         ],
       ),

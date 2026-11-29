@@ -60,77 +60,89 @@ class StatCard extends StatelessWidget {
     required this.icon,
     required this.label,
     required this.value,
+    this.hint,
   });
 
   final IconData icon;
   final String label;
   final String value;
 
+  /// Línea pequeña bajo el valor (p. ej. cuántas operaciones).
+  final String? hint;
+
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: AppColors.line),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.navy.withValues(alpha: .06),
-            blurRadius: 18,
-            offset: const Offset(0, 8),
-          ),
-        ],
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 52,
-            height: 52,
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [AppColors.blue, AppColors.blueDark],
+    return MergeSemantics(
+      child: Container(
+        padding: const EdgeInsets.all(18),
+        decoration: BoxDecoration(
+          color: AppColors.surface,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: AppColors.line),
+          boxShadow: [
+            BoxShadow(
+              color: AppColors.navy.withValues(alpha: .06),
+              blurRadius: 18,
+              offset: const Offset(0, 8),
+            ),
+          ],
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 52,
+              height: 52,
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [AppColors.blue, AppColors.blueDark],
+                ),
+                borderRadius: BorderRadius.circular(15),
+                boxShadow: [
+                  BoxShadow(
+                    color: AppColors.blue.withValues(alpha: .35),
+                    blurRadius: 12,
+                    offset: const Offset(0, 6),
+                  ),
+                ],
               ),
-              borderRadius: BorderRadius.circular(15),
-              boxShadow: [
-                BoxShadow(
-                  color: AppColors.blue.withValues(alpha: .35),
-                  blurRadius: 12,
-                  offset: const Offset(0, 6),
-                ),
-              ],
+              child: Icon(icon, color: AppColors.white, size: 26),
             ),
-            child: Icon(icon, color: AppColors.white, size: 26),
-          ),
-          const SizedBox(width: 16),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  label,
-                  overflow: TextOverflow.ellipsis,
-                  style: text.bodyMedium?.copyWith(
-                    color: AppColors.inkMuted,
-                    fontWeight: FontWeight.w600,
+            const SizedBox(width: 16),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    label,
+                    overflow: TextOverflow.ellipsis,
+                    style: text.bodyMedium?.copyWith(
+                      color: AppColors.inkMuted,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  value,
-                  style: text.headlineMedium?.copyWith(
-                    fontWeight: FontWeight.w800,
-                    color: AppColors.heading,
-                    height: 1.1,
+                  const SizedBox(height: 2),
+                  Text(
+                    value,
+                    style: text.headlineMedium?.copyWith(
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.heading,
+                      height: 1.1,
+                    ),
                   ),
-                ),
-              ],
+                  if (hint != null)
+                    Text(
+                      hint!,
+                      overflow: TextOverflow.ellipsis,
+                      style: text.bodySmall?.copyWith(color: AppColors.inkMuted),
+                    ),
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -253,7 +265,7 @@ class PanelCard extends StatelessWidget {
                 ),
               ),
             ),
-            ?trailing,
+            if (trailing != null) Flexible(child: trailing!),
           ],
         ),
         const SizedBox(height: 16),
@@ -278,21 +290,25 @@ class FilterPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Interactive(
-    child: Material(
-      color: selected ? AppColors.blue : AppColors.surface,
-      shape: StadiumBorder(
-        side: BorderSide(color: selected ? AppColors.blue : AppColors.line),
-      ),
-      child: InkWell(
-        customBorder: const StadiumBorder(),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
-          child: Text(
-            label,
-            style: TextStyle(
-              color: selected ? AppColors.white : AppColors.ink,
-              fontWeight: FontWeight.w600,
+    child: Semantics(
+      selected: selected,
+      button: true,
+      child: Material(
+        color: selected ? AppColors.blue : AppColors.surface,
+        shape: StadiumBorder(
+          side: BorderSide(color: selected ? AppColors.blue : AppColors.line),
+        ),
+        child: InkWell(
+          customBorder: const StadiumBorder(),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
+            child: Text(
+              label,
+              style: TextStyle(
+                color: selected ? AppColors.white : AppColors.ink,
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ),
         ),

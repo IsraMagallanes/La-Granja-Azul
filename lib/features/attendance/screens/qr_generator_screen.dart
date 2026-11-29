@@ -11,6 +11,7 @@ import '../controllers/attendance_providers.dart';
 import '../models/attendance_models.dart';
 import '../services/attendance_services.dart';
 import '../services/scan_validator.dart';
+import '../../../core/l10n/l10n.dart';
 
 /// Generador del QR de asistencia (Superadmin, Admin y Cajero). Muestra un QR
 /// que se renueva solo; el personal lo escanea para registrar su entrada o
@@ -82,9 +83,7 @@ class _QrGeneratorScreenState extends ConsumerState<QrGeneratorScreen> {
     // Defensa de interfaz: las reglas de Firestore y el servicio también lo
     // impiden, pero esta pantalla jamás se arma para un rol no autorizado.
     if (!const QrPolicy().canGenerate(session.user.role)) {
-      return const Center(
-        child: Text('Tu rol no puede generar el QR de asistencia.'),
-      );
+      return Center(child: Text(context.l10n.attendanceTuRolNoPuedeGenerar));
     }
     if (!_started) _start();
 
@@ -98,13 +97,12 @@ class _QrGeneratorScreenState extends ConsumerState<QrGeneratorScreen> {
             child: Column(
               children: [
                 Text(
-                  'QR de asistencia',
+                  context.l10n.attendanceQrDeAsistencia,
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
                 const SizedBox(height: 4),
-                const Text(
-                  'El personal lo escanea con su cámara. La app registra '
-                  'entrada o salida según su jornada. Se renueva solo.',
+                Text(
+                  context.l10n.attendanceElPersonalLoEscanea,
                   textAlign: TextAlign.center,
                 ),
                 const SizedBox(height: 16),
@@ -121,7 +119,7 @@ class _QrGeneratorScreenState extends ConsumerState<QrGeneratorScreen> {
                   ),
                   const SizedBox(height: 12),
                   Text(
-                    'Vence en $_remaining s',
+                    context.l10n.attendanceVenceEnS(_remaining),
                     style: Theme.of(context).textTheme.titleLarge,
                   ),
                 ],
@@ -134,7 +132,7 @@ class _QrGeneratorScreenState extends ConsumerState<QrGeneratorScreen> {
                 OutlinedButton.icon(
                   onPressed: _busy ? null : _issue,
                   icon: const Icon(Icons.refresh),
-                  label: const Text('Renovar ahora'),
+                  label: Text(context.l10n.attendanceRenovarAhora),
                 ),
               ],
             ),

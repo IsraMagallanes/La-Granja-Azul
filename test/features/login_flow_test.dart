@@ -167,8 +167,7 @@ void main() {
         await pumpApp(tester, role: role, onShift: false);
         await login(tester, 'u1@granja.pe', 'secreta1');
         expect(find.text('Bienvenido, Usuario u1'), findsOneWidget);
-        expect(find.text('Mesas'), findsWidgets);
-        expect(find.text('Pedidos'), findsWidgets);
+        expect(find.text('OPERACIONES'), findsOneWidget); // El grupo «Servicio y cocina» está plegado hasta abrirlo.        expect(find.text('Mesas'), findsNothing);        await tester.tap(find.text('Servicio y cocina'));        await tester.pumpAndSettle();        expect(find.text('Mesas'), findsWidgets);        expect(find.text('Pedidos'), findsWidgets);
       });
     }
   });

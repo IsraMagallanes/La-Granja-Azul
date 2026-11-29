@@ -7,12 +7,13 @@ import '../../auth/controllers/auth_providers.dart';
 import '../../auth/models/session_state.dart';
 import '../../tables/controllers/table_providers.dart';
 import '../../tables/models/restaurant_table.dart';
-import '../controllers/reservation_providers.dart';
+import '../controllers/reservation_actions.dart';
 import '../models/reservation.dart';
 import '../services/reservation_service.dart';
 import '../../../core/widgets/app_dialog.dart';
 import '../../../core/widgets/form_kit.dart';
 import '../../../core/widgets/app_dropdown.dart';
+import '../../../core/l10n/l10n.dart';
 
 /// Formulario para reservar o editar. La fecha y la hora se capturan y se
 /// muestran siempre en hora de Lima, sin importar la zona del dispositivo.
@@ -76,7 +77,7 @@ class _ReservationEditorState extends ConsumerState<ReservationEditor> {
       initialDate: _date.isBefore(today) ? today : _date,
       firstDate: DateTime.utc(today.year, today.month, today.day),
       lastDate: DateTime.utc(today.year + 1, today.month, today.day),
-      helpText: 'Fecha de la reservación (Lima)',
+      helpText: context.l10n.reservationFechaDeLaReservacion,
     );
     if (picked != null) setState(() => _date = picked);
   }
@@ -85,7 +86,7 @@ class _ReservationEditorState extends ConsumerState<ReservationEditor> {
     final picked = await showTimePicker(
       context: context,
       initialTime: _time ?? const TimeOfDay(hour: 13, minute: 0),
-      helpText: 'Hora de la reservación (Lima)',
+      helpText: context.l10n.reservationHoraDeLaReservacion,
     );
     if (picked != null) setState(() => _time = picked);
   }
@@ -93,7 +94,7 @@ class _ReservationEditorState extends ConsumerState<ReservationEditor> {
   Future<void> _save() async {
     if (!_form.currentState!.validate()) return;
     if (_tableId == null || _time == null) {
-      setState(() => _error = 'Elige la mesa y la hora.');
+      setState(() => _error = context.l10n.reservationEligeLaMesaY);
       return;
     }
     final session = ref.read(sessionProvider).value;
@@ -117,21 +118,9 @@ class _ReservationEditorState extends ConsumerState<ReservationEditor> {
       notes: _notes.text,
     );
     try {
-      final service = ref.read(reservationServiceProvider);
-      final tables = ref.read(tablesProvider).value ?? const [];
-      final existing = ref.read(reservationsProvider).value ?? const [];
-      final current = widget.reservation;
-      if (current == null) {
-        await service.create(
-          draft,
-          actorUid: session.user.uid,
-          actorName: session.user.nombre,
-          tables: tables,
-          existing: existing,
-        );
-      } else {
-        await service.edit(current, draft, tables: tables, existing: existing);
-      }
+      await ref
+          .read(reservationActionsProvider)
+          .save(draft, current: widget.reservation);
       if (mounted) Navigator.pop(context);
     } catch (e) {
       if (mounted) setState(() => _error = ErrorMapper.map(e).message);
@@ -153,8 +142,8 @@ class _ReservationEditorState extends ConsumerState<ReservationEditor> {
         icon: Icons.event_available_outlined,
         title: Text(
           widget.reservation == null
-              ? 'Nueva reservación'
-              : 'Editar reservación',
+              ? context.l10n.reservationNuevaReservacion
+              : context.l10n.reservationEditarReservacion,
         ),
         content: SizedBox(
           width: 440,
@@ -168,34 +157,44 @@ class _ReservationEditorState extends ConsumerState<ReservationEditor> {
                     initialValue: tables.any((t) => t.id == _tableId)
                         ? _tableId
                         : null,
-                    decoration: const InputDecoration(labelText: 'Mesa'),
+                    decoration: InputDecoration(
+                      labelText: context.l10n.reservationMesa,
+                    ),
                     items: [
                       for (final t in tables)
                         DropdownMenuItem(
                           value: t.id,
-                          child: Text('Mesa ${t.id} · ${t.capacity} personas'),
+                          child: Text(
+                            context.l10n.reservationMesaPersonas(
+                              t.id,
+                              t.capacity,
+                            ),
+                          ),
                         ),
                     ],
                     onChanged: (v) => setState(() => _tableId = v),
-                    validator: (v) => v == null ? 'Elige una mesa.' : null,
+                    validator: (v) =>
+                        v == null ? context.l10n.reservationEligeUnaMesa : null,
                   ),
                   TextFormField(
                     controller: _customer,
-                    decoration: const InputDecoration(
-                      labelText: 'Nombre del cliente',
+                    decoration: InputDecoration(
+                      labelText: context.l10n.reservationNombreDelCliente,
                     ),
                     validator: ReservationValidation.customer,
                   ),
                   TextFormField(
                     controller: _phone,
-                    decoration: const InputDecoration(labelText: 'Teléfono'),
+                    decoration: InputDecoration(
+                      labelText: context.l10n.inventoryTelefono,
+                    ),
                     keyboardType: TextInputType.phone,
                     validator: ReservationValidation.phone,
                   ),
                   TextFormField(
                     controller: _party,
-                    decoration: const InputDecoration(
-                      labelText: 'Número de personas',
+                    decoration: InputDecoration(
+                      labelText: context.l10n.reservationNumeroDePersonas,
                     ),
                     keyboardType: TextInputType.number,
                     validator: ReservationValidation.partySize,
@@ -220,7 +219,7 @@ class _ReservationEditorState extends ConsumerState<ReservationEditor> {
                           icon: const Icon(Icons.schedule),
                           label: Text(
                             _time == null
-                                ? 'Elegir hora'
+                                ? context.l10n.reservationElegirHora
                                 : '${_time!.hour.toString().padLeft(2, '0')}:'
                                       '${_time!.minute.toString().padLeft(2, '0')}',
                           ),
@@ -229,18 +228,18 @@ class _ReservationEditorState extends ConsumerState<ReservationEditor> {
                       ),
                     ],
                   ),
-                  const Padding(
+                  Padding(
                     padding: EdgeInsets.only(top: 4),
                     child: Text(
-                      'Hora de Lima. Cada reservación ocupa la mesa 2 horas.',
+                      context.l10n.reservationHoraDeLimaCada,
                       style: TextStyle(fontSize: 12),
                     ),
                   ),
                   TextFormField(
                     controller: _notes,
                     maxLength: 300,
-                    decoration: const InputDecoration(
-                      labelText: 'Notas (opcional)',
+                    decoration: InputDecoration(
+                      labelText: context.l10n.reservationNotasOpcional,
                     ),
                     validator: ReservationValidation.notes,
                   ),
@@ -262,11 +261,11 @@ class _ReservationEditorState extends ConsumerState<ReservationEditor> {
         actions: [
           TextButton(
             onPressed: _busy ? null : () => Navigator.pop(context),
-            child: const Text('Cancelar'),
+            child: Text(context.l10n.commonCancel),
           ),
           FilledButton(
             onPressed: _busy ? null : _save,
-            child: Text(_busy ? 'Guardando…' : 'Guardar'),
+            child: Text(_busy ? 'Guardando…' : context.l10n.commonSave),
           ),
         ],
       ),
@@ -303,14 +302,14 @@ class _ReasonDialogState extends State<ReasonDialog> {
         controller: _reason,
         autofocus: true,
         maxLength: 200,
-        decoration: const InputDecoration(labelText: 'Motivo'),
+        decoration: InputDecoration(labelText: context.l10n.attendanceMotivo),
         validator: ReservationValidation.cancelReason,
       ),
     ),
     actions: [
       TextButton(
         onPressed: () => Navigator.pop(context),
-        child: const Text('Volver'),
+        child: Text(context.l10n.commonBack),
       ),
       FilledButton(
         onPressed: () {

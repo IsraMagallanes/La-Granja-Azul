@@ -1,5 +1,6 @@
 import '../../../core/validators/validators.dart';
 import '../models/staff_draft.dart';
+import '../../../core/l10n/current_l10n.dart';
 
 /// Validación de un [StaffDraft]. Devuelve `campo → mensaje`; vacío si es
 /// válido.
@@ -12,10 +13,16 @@ class StaffValidator {
       if (message != null) errors[field] = message;
     }
 
-    check('nombres', Validators.persona(draft.nombres, field: 'Los nombres'));
+    check(
+      'nombres',
+      Validators.persona(draft.nombres, field: currentL10n.msgStaffLosNombres),
+    );
     check(
       'apellidos',
-      Validators.persona(draft.apellidos, field: 'Los apellidos'),
+      Validators.persona(
+        draft.apellidos,
+        field: currentL10n.msgStaffLosApellidos,
+      ),
     );
     check('documento', draft.documentType.validate(draft.documento));
     check('email', Validators.email(draft.email));
@@ -23,8 +30,7 @@ class StaffValidator {
     check('celularAlterno', Validators.celularOpcional(draft.celularAlterno));
     if (draft.alternoNormalizado != null &&
         draft.alternoNormalizado == draft.celular.trim()) {
-      errors['celularAlterno'] =
-          'El celular alternativo debe ser distinto al principal.';
+      errors['celularAlterno'] = currentL10n.staffAltPhoneDifferent;
     }
 
     final now = today ?? DateTime.now();

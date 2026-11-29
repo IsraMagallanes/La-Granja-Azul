@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../l10n/l10n.dart';
+
 /// Muestra un diálogo de progreso que no se puede cerrar mientras dura [task]
 /// y lo cierra al terminar, con éxito o con error (el error se propaga).
 Future<T> runWithProgress<T>(
@@ -17,10 +19,12 @@ Future<T> runWithProgress<T>(
       child: AlertDialog(
         content: Row(
           children: [
-            const SizedBox(
+            SizedBox(
               width: 28,
               height: 28,
-              child: CircularProgressIndicator(),
+              child: CircularProgressIndicator(
+                semanticsLabel: context.l10n.a11yLoading,
+              ),
             ),
             const SizedBox(width: 20),
             Expanded(child: Text(message)),

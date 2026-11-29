@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+
+import '../../../core/format/money.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/theme/app_colors.dart';
@@ -9,13 +12,16 @@ import '../../auth/controllers/auth_providers.dart';
 import '../../auth/models/session_state.dart';
 import '../../cashier/models/cash_models.dart';
 import '../../roles/models/user_role.dart';
+import '../controllers/inventory_actions.dart';
 import '../controllers/inventory_providers.dart';
 import '../models/inventory_models.dart';
 import '../services/inventory_service.dart';
+import 'supply_picker_dialog.dart';
 export 'supply_dialog.dart' show SupplyDialog;
 import '../../../core/widgets/app_dialog.dart';
 import '../../../core/widgets/form_kit.dart';
 import '../../../core/widgets/app_dropdown.dart';
+import '../../../core/l10n/l10n.dart';
 
 bool actorIsAdminOf(WidgetRef ref) {
   final session = ref.read(sessionProvider).value;
@@ -40,14 +46,14 @@ class ActionDialog extends StatefulWidget {
     required this.title,
     required this.content,
     required this.onSubmit,
-    this.submitLabel = 'Guardar',
+    this.submitLabel,
     this.validate,
     this.subtitle,
   });
   final String title;
   final String? subtitle;
   final Widget content;
-  final String submitLabel;
+  final String? submitLabel;
   final Future<void> Function() onSubmit;
   final bool Function()? validate;
   @override
@@ -106,11 +112,15 @@ class _ActionDialogState extends State<ActionDialog> {
       actions: [
         TextButton(
           onPressed: _busy ? null : () => Navigator.pop(context),
-          child: const Text('Cancelar'),
+          child: Text(context.l10n.commonCancel),
         ),
         FilledButton(
           onPressed: _busy ? null : _submit,
-          child: Text(_busy ? 'Guardando…' : widget.submitLabel),
+          child: Text(
+            _busy
+                ? 'Guardando…'
+                : widget.submitLabel ?? context.l10n.commonSave,
+          ),
         ),
       ],
     ),
@@ -148,7 +158,7 @@ class _SupplyCostDialogState extends ConsumerState<SupplyCostDialog> {
 
   @override
   Widget build(BuildContext context) => ActionDialog(
-    title: 'Costo · ${widget.supply.name}',
+    title: context.l10n.inventoryCosto2(widget.supply.name),
     validate: () => _form.currentState!.validate(),
     onSubmit: () => ref
         .read(inventoryServiceProvider)
@@ -164,8 +174,8 @@ class _SupplyCostDialogState extends ConsumerState<SupplyCostDialog> {
         autofocus: true,
         keyboardType: const TextInputType.numberWithOptions(decimal: true),
         decoration: InputDecoration(
-          labelText: 'Costo por ${widget.supply.unit.label} (S/)',
-          helperText: '0 = costo no registrado.',
+          labelText: context.l10n.inventoryCostoPorS(widget.supply.unit.label),
+          helperText: context.l10n.inventoryT0CostoNoRegistrado,
         ),
         validator: (v) => Money.validate(v, allowZero: true),
       ),
@@ -215,12 +225,18 @@ class _StockMoveDialogState extends ConsumerState<StockMoveDialog> {
         child: FieldColumn(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Stock actual: ${widget.supply.stockLabel}'),
+            Text(context.l10n.inventoryStockActual(widget.supply.stockLabel)),
             if (widget.kind == MovementKind.ajuste)
               SegmentedButton<bool>(
-                segments: const [
-                  ButtonSegment(value: true, label: Text('Sumar')),
-                  ButtonSegment(value: false, label: Text('Restar')),
+                segments: [
+                  ButtonSegment(
+                    value: true,
+                    label: Text(context.l10n.inventorySumar),
+                  ),
+                  ButtonSegment(
+                    value: false,
+                    label: Text(context.l10n.inventoryRestar),
+                  ),
                 ],
                 selected: {_increase},
                 onSelectionChanged: (s) => setState(() => _increase = s.first),
@@ -232,14 +248,18 @@ class _StockMoveDialogState extends ConsumerState<StockMoveDialog> {
                 decimal: true,
               ),
               decoration: InputDecoration(
-                labelText: 'Cantidad (${widget.supply.unit.label})',
+                labelText: context.l10n.inventoryCantidad(
+                  widget.supply.unit.label,
+                ),
               ),
               validator: Qty.validate,
             ),
             TextFormField(
               controller: _reason,
               maxLength: 120,
-              decoration: InputDecoration(labelText: 'Motivo'),
+              decoration: InputDecoration(
+                labelText: context.l10n.attendanceMotivo,
+              ),
               validator: InventoryValidation.reason,
             ),
           ],
@@ -275,7 +295,9 @@ class _SupplierDialogState extends ConsumerState<SupplierDialog> {
 
   @override
   Widget build(BuildContext context) => ActionDialog(
-    title: widget.supplier == null ? 'Nuevo proveedor' : 'Editar proveedor',
+    title: widget.supplier == null
+        ? context.l10n.inventoryNuevoProveedor
+        : context.l10n.inventoryEditarProveedor,
     validate: () => _form.currentState!.validate(),
     onSubmit: () => ref
         .read(inventoryServiceProvider)
@@ -295,8 +317,8 @@ class _SupplierDialogState extends ConsumerState<SupplierDialog> {
             controller: _name,
             autofocus: true,
             maxLength: 80,
-            decoration: const InputDecoration(
-              labelText: 'Nombre o razón social',
+            decoration: InputDecoration(
+              labelText: context.l10n.inventoryNombreORazonSocial,
             ),
             validator: (v) => InventoryValidation.name(v, max: 80),
           ),
@@ -304,24 +326,30 @@ class _SupplierDialogState extends ConsumerState<SupplierDialog> {
             controller: _ruc,
             keyboardType: TextInputType.number,
             maxLength: 11,
-            decoration: const InputDecoration(labelText: 'RUC (opcional)'),
+            decoration: InputDecoration(
+              labelText: context.l10n.inventoryRucOpcional,
+            ),
             validator: InventoryValidation.ruc,
           ),
           TextFormField(
             controller: _phone,
             keyboardType: TextInputType.phone,
             maxLength: 20,
-            decoration: const InputDecoration(labelText: 'Teléfono'),
+            decoration: InputDecoration(
+              labelText: context.l10n.inventoryTelefono,
+            ),
           ),
           TextFormField(
             controller: _contact,
             maxLength: 80,
-            decoration: const InputDecoration(labelText: 'Contacto'),
+            decoration: InputDecoration(
+              labelText: context.l10n.inventoryContacto,
+            ),
           ),
           if (widget.supplier != null)
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
-              title: const Text('Activo'),
+              title: Text(context.l10n.attendanceActivo),
               value: _active,
               onChanged: (v) => setState(() => _active = v),
             ),
@@ -370,22 +398,31 @@ class _PurchaseDialogState extends ConsumerState<PurchaseDialog> {
     super.dispose();
   }
 
-  void _add(List<Supply> supplies) {
-    final used = _lines.map((l) => l.supply.id).toSet();
-    final free = supplies.where((s) => s.active && !used.contains(s.id));
-    if (free.isEmpty) {
-      setState(
-        () => _notice = supplies.any((s) => s.active)
-            ? 'Ya agregaste todos los insumos activos.'
-            : 'Aún no hay insumos activos. Créalos primero en Insumos.',
-      );
+  Future<void> _add(List<Supply> supplies) async {
+    if (!supplies.any((s) => s.active)) {
+      setState(() => _notice = context.l10n.inventoryAunNoHayInsumos);
       return;
     }
-    final s = free.first;
-    final known = ref.read(supplyCostsProvider).value?[s.id] ?? 0;
+    final picked = await showDialog<List<Supply>>(
+      context: context,
+      builder: (_) => SupplyPickerDialog(
+        supplies: supplies,
+        usedIds: {for (final l in _lines) l.supply.id},
+        maxSelectable: InventoryValidation.maxLines - _lines.length,
+        target: 'la compra',
+      ),
+    );
+    if (picked == null || !mounted) return;
+    final costs = ref.read(supplyCostsProvider).value;
+    final used = {for (final l in _lines) l.supply.id};
     setState(() {
       _notice = null;
-      _lines.add(LineDraft(s, cost: (known / 100).toStringAsFixed(2)));
+      for (final s in picked) {
+        if (_lines.length < InventoryValidation.maxLines && used.add(s.id)) {
+          final known = costs?[s.id] ?? 0;
+          _lines.add(LineDraft(s, cost: (known / 100).toStringAsFixed(2)));
+        }
+      }
     });
   }
 
@@ -412,17 +449,17 @@ class _PurchaseDialogState extends ConsumerState<PurchaseDialog> {
       return q == null || c == null ? sum : sum + Qty.cost(q, c);
     });
     return ActionDialog(
-      title: 'Nueva compra',
-      subtitle: 'Elige el proveedor y los insumos que le compras.',
+      title: context.l10n.inventoryNuevaCompra,
+      subtitle: context.l10n.inventoryEligeElProveedorYLos,
       validate: () {
         if (_lines.isEmpty) {
-          setState(() => _notice = 'Agrega al menos un insumo a la compra.');
+          setState(() => _notice = context.l10n.inventoryAgregaAlMenosUn);
           return false;
         }
         return _form.currentState!.validate();
       },
       onSubmit: () =>
-          ref.read(inventoryServiceProvider).createPurchase(supplier, [
+          ref.read(inventoryActionsProvider).createPurchase(supplier, [
             for (final l in _lines)
               PurchaseLine(
                 supplyId: l.supply.id,
@@ -430,16 +467,15 @@ class _PurchaseDialogState extends ConsumerState<PurchaseDialog> {
                 qty: Qty.parse(l.qty.text)!,
                 unitCost: Money.parse(l.cost.text)!,
               ),
-          ], actorUid: actorUidOf(ref)),
+          ]),
       content: Form(
         key: _form,
         child: FieldColumn(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             if (failed)
-              const InfoBanner(
-                'No se pudieron cargar los proveedores o los insumos. '
-                'Cierra la ventana e inténtalo de nuevo.',
+              InfoBanner(
+                context.l10n.inventoryNoSePudieronCargar,
                 icon: Icons.error_outline,
                 danger: true,
               )
@@ -451,30 +487,30 @@ class _PurchaseDialogState extends ConsumerState<PurchaseDialog> {
                 ),
               ),
             FormSection(
-              title: 'Proveedor',
+              title: context.l10n.inventoryProveedor,
               children: [
                 if (!loading && !failed && suppliers.isEmpty)
-                  const InfoBanner(
-                    'No hay proveedores activos. Regístralos primero en la '
-                    'pestaña Proveedores.',
-                  ),
+                  InfoBanner(context.l10n.inventoryNoHayProveedoresActivos),
                 AppDropdown<String>(
                   key: ValueKey('proveedor-${suppliers.length}'),
                   initialValue: supplier?.id,
                   isExpanded: true,
-                  decoration: const InputDecoration(labelText: 'Proveedor'),
+                  decoration: InputDecoration(
+                    labelText: context.l10n.inventoryProveedor,
+                  ),
                   items: [
                     for (final s in suppliers)
                       DropdownMenuItem(value: s.id, child: Text(s.name)),
                   ],
                   onChanged: (id) => setState(() => _supplierId = id),
-                  validator: (v) => v == null ? 'Elige un proveedor.' : null,
+                  validator: (v) =>
+                      v == null ? context.l10n.inventoryEligeUnProveedor : null,
                 ),
               ],
             ),
             FormSection(
-              title: 'Insumos',
-              subtitle: 'Cantidad y costo por unidad de cada insumo.',
+              title: context.l10n.navSupplies,
+              subtitle: context.l10n.inventoryCantidadYCostoPorUnidad,
               children: [
                 for (final (i, l) in _lines.indexed)
                   _LineCard(
@@ -489,7 +525,9 @@ class _PurchaseDialogState extends ConsumerState<PurchaseDialog> {
                                 initialValue: l.supply.id,
                                 isExpanded: true,
                                 decoration: InputDecoration(
-                                  labelText: 'Insumo ${i + 1}',
+                                  labelText: context.l10n.inventoryInsumo2(
+                                    i + 1,
+                                  ),
                                 ),
                                 items: [
                                   for (final s in supplies.where(
@@ -516,7 +554,7 @@ class _PurchaseDialogState extends ConsumerState<PurchaseDialog> {
                               ),
                             ),
                             IconButton(
-                              tooltip: 'Quitar',
+                              tooltip: context.l10n.inventoryQuitar,
                               icon: const Icon(Icons.close),
                               onPressed: () =>
                                   setState(() => _lines.removeAt(i).dispose()),
@@ -533,7 +571,9 @@ class _PurchaseDialogState extends ConsumerState<PurchaseDialog> {
                                     decimal: true,
                                   ),
                               decoration: InputDecoration(
-                                labelText: 'Cantidad (${l.supply.unit.label})',
+                                labelText: context.l10n.inventoryCantidad(
+                                  l.supply.unit.label,
+                                ),
                               ),
                               validator: Qty.validate,
                               onChanged: (_) => setState(() {}),
@@ -565,7 +605,7 @@ class _PurchaseDialogState extends ConsumerState<PurchaseDialog> {
                       onPressed: loading || failed
                           ? null
                           : () => _add(supplies),
-                      label: const Text('Agregar insumo'),
+                      label: Text(context.l10n.inventoryAgregarInsumo),
                     ),
                   ),
                 if (_notice != null) InfoBanner(_notice!, danger: true),
@@ -580,12 +620,12 @@ class _PurchaseDialogState extends ConsumerState<PurchaseDialog> {
               child: Row(
                 children: [
                   Text(
-                    'Total de la compra',
+                    context.l10n.inventoryTotalDeLaCompra,
                     style: TextStyle(color: AppColors.blueDark),
                   ),
                   const Spacer(),
                   Text(
-                    'S/ ${(total / 100).toStringAsFixed(2)}',
+                    context.money(total),
                     style: TextStyle(
                       fontWeight: FontWeight.w800,
                       fontSize: 18,
@@ -640,8 +680,8 @@ class _CancelPurchaseDialogState extends ConsumerState<CancelPurchaseDialog> {
 
   @override
   Widget build(BuildContext context) => ActionDialog(
-    title: 'Cancelar compra',
-    submitLabel: 'Cancelar compra',
+    title: context.l10n.inventoryCancelarCompra,
+    submitLabel: context.l10n.inventoryCancelarCompra,
     validate: () => _form.currentState!.validate(),
     onSubmit: () => ref
         .read(inventoryServiceProvider)
@@ -656,7 +696,7 @@ class _CancelPurchaseDialogState extends ConsumerState<CancelPurchaseDialog> {
         controller: _reason,
         autofocus: true,
         maxLength: 120,
-        decoration: const InputDecoration(labelText: 'Motivo'),
+        decoration: InputDecoration(labelText: context.l10n.attendanceMotivo),
         validator: InventoryValidation.reason,
       ),
     ),
@@ -705,10 +745,25 @@ class _RecipeDialogState extends ConsumerState<RecipeDialog> {
     super.dispose();
   }
 
-  void _add() {
-    final used = _lines.map((l) => l.supply.id).toSet();
-    final free = widget.supplies.where((s) => s.active && !used.contains(s.id));
-    if (free.isNotEmpty) setState(() => _lines.add(LineDraft(free.first)));
+  Future<void> _add() async {
+    final picked = await showDialog<List<Supply>>(
+      context: context,
+      builder: (_) => SupplyPickerDialog(
+        supplies: widget.supplies,
+        usedIds: {for (final l in _lines) l.supply.id},
+        maxSelectable: InventoryValidation.maxIngredients - _lines.length,
+      ),
+    );
+    if (picked == null || !mounted) return;
+    final used = {for (final l in _lines) l.supply.id};
+    setState(() {
+      for (final s in picked) {
+        if (_lines.length < InventoryValidation.maxIngredients &&
+            used.add(s.id)) {
+          _lines.add(LineDraft(s));
+        }
+      }
+    });
   }
 
   @override
@@ -721,23 +776,23 @@ class _RecipeDialogState extends ConsumerState<RecipeDialog> {
     });
     final margin = widget.priceCents - cost;
     return ActionDialog(
-      title: 'Receta · ${widget.dishName}',
+      title: context.l10n.inventoryReceta(widget.dishName),
       validate: () => _form.currentState!.validate(),
       onSubmit: () =>
-          ref.read(inventoryServiceProvider).saveRecipe(widget.dishId, [
+          ref.read(inventoryActionsProvider).saveRecipe(widget.dishId, [
             for (final l in _lines)
               RecipeIngredient(
                 supplyId: l.supply.id,
                 name: l.supply.name,
                 qty: Qty.parse(l.qty.text)!,
               ),
-          ], actorUid: actorUidOf(ref)),
+          ]),
       content: Form(
         key: _form,
         child: FieldColumn(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('Cantidad de cada insumo por porción.'),
+            Text(context.l10n.inventoryCantidadDeCadaInsumo),
             for (final (i, l) in _lines.indexed)
               Row(
                 children: [
@@ -746,7 +801,9 @@ class _RecipeDialogState extends ConsumerState<RecipeDialog> {
                     child: AppDropdown<Supply>(
                       initialValue: l.supply,
                       isExpanded: true,
-                      decoration: const InputDecoration(labelText: 'Insumo'),
+                      decoration: InputDecoration(
+                        labelText: context.l10n.inventoryInsumo,
+                      ),
                       items: [
                         for (final s in widget.supplies.where(
                           (s) =>
@@ -771,14 +828,16 @@ class _RecipeDialogState extends ConsumerState<RecipeDialog> {
                         decimal: true,
                       ),
                       decoration: InputDecoration(
-                        labelText: 'Cant. (${l.supply.unit.label})',
+                        labelText: context.l10n.inventoryCant(
+                          l.supply.unit.label,
+                        ),
                       ),
                       validator: Qty.validate,
                       onChanged: (_) => setState(() {}),
                     ),
                   ),
                   IconButton(
-                    tooltip: 'Quitar',
+                    tooltip: context.l10n.inventoryQuitar,
                     icon: const Icon(Icons.close),
                     onPressed: () =>
                         setState(() => _lines.removeAt(i).dispose()),
@@ -789,15 +848,21 @@ class _RecipeDialogState extends ConsumerState<RecipeDialog> {
               TextButton.icon(
                 icon: const Icon(Icons.add),
                 onPressed: _add,
-                label: const Text('Agregar insumo'),
+                label: Text(context.l10n.inventoryAgregarInsumo),
               ),
             const Divider(),
-            Text('Costo por porción: S/ ${(cost / 100).toStringAsFixed(2)}'),
             Text(
-              'Precio de venta: S/ ${(widget.priceCents / 100).toStringAsFixed(2)}',
+              context.l10n.inventoryCostoPorPorcionS(
+                (cost / 100).toStringAsFixed(2),
+              ),
             ),
             Text(
-              'Margen: S/ ${(margin / 100).toStringAsFixed(2)}',
+              context.l10n.inventoryPrecioDeVenta(
+                context.money(widget.priceCents),
+              ),
+            ),
+            Text(
+              context.l10n.inventoryMargen(context.money(margin)),
               style: TextStyle(
                 fontWeight: FontWeight.w800,
                 color: margin < 0 ? Theme.of(context).colorScheme.error : null,

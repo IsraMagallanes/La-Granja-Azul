@@ -12,6 +12,7 @@ import '../models/staff_member.dart';
 import '../../../core/widgets/app_dialog.dart';
 import '../../../core/widgets/form_kit.dart';
 import '../../../core/widgets/app_dropdown.dart';
+import '../../../core/l10n/l10n.dart';
 
 /// Formulario de alta o edición. El documento (tipo y número) puede corregirse
 /// también en edición; el correo es de solo lectura. La consulta de identidad
@@ -111,8 +112,7 @@ class _StaffFormDialogState extends ConsumerState<StaffFormDialog> {
     if (key == _lastLookup) {
       setState(() {
         _lookupFailed = false;
-        _lookupMessage =
-            'Este documento ya se consultó. Los datos siguen en el formulario.';
+        _lookupMessage = context.l10n.staffEsteDocumentoYaSe;
       });
       return;
     }
@@ -130,8 +130,7 @@ class _StaffFormDialogState extends ConsumerState<StaffFormDialog> {
         _apellidos.text = person.apellidos;
         _lastLookup = key;
         _lookupFailed = false;
-        _lookupMessage =
-            'Datos completados. Revísalos y corrígelos si hace falta.';
+        _lookupMessage = context.l10n.staffDatosCompletadosRevisalosY;
       });
     } on IdentityLookupException catch (e) {
       if (!mounted) return;
@@ -145,8 +144,7 @@ class _StaffFormDialogState extends ConsumerState<StaffFormDialog> {
       if (!mounted) return;
       setState(() {
         _lookupFailed = true;
-        _lookupMessage =
-            'No se pudo consultar. Puedes completar los datos manualmente.';
+        _lookupMessage = context.l10n.staffNoSePudoConsultar;
       });
     } finally {
       if (mounted) setState(() => _looking = false);
@@ -176,10 +174,14 @@ class _StaffFormDialogState extends ConsumerState<StaffFormDialog> {
     final digits = [FilteringTextInputFormatter.digitsOnly];
     return AppDialog(
       icon: _editing ? Icons.edit_outlined : Icons.person_add_alt_1_outlined,
-      title: Text(_editing ? 'Editar trabajador' : 'Nuevo trabajador'),
+      title: Text(
+        _editing
+            ? context.l10n.staffEditarTrabajador
+            : context.l10n.userNuevoTrabajador,
+      ),
       subtitle: _editing
-          ? 'Actualiza los datos del trabajador.'
-          : 'Registra a una persona del equipo y asígnale un rol.',
+          ? context.l10n.staffActualizaLosDatosDel
+          : context.l10n.staffRegistraAUnaPersona,
       content: SizedBox(
         width: 520,
         child: Form(
@@ -188,22 +190,22 @@ class _StaffFormDialogState extends ConsumerState<StaffFormDialog> {
             child: FormStack(
               children: [
                 FormSection(
-                  title: 'Datos personales',
+                  title: context.l10n.staffDatosPersonales,
                   children: [
                     FormRow(
                       children: [
                         TextFormField(
                           controller: _nombres,
-                          decoration: const InputDecoration(
-                            labelText: 'Nombres',
+                          decoration: InputDecoration(
+                            labelText: context.l10n.staffNombres,
                           ),
                           validator: (v) =>
                               Validators.persona(v, field: 'Los nombres'),
                         ),
                         TextFormField(
                           controller: _apellidos,
-                          decoration: const InputDecoration(
-                            labelText: 'Apellidos',
+                          decoration: InputDecoration(
+                            labelText: context.l10n.staffApellidos,
                           ),
                           validator: (v) =>
                               Validators.persona(v, field: 'Los apellidos'),
@@ -216,8 +218,8 @@ class _StaffFormDialogState extends ConsumerState<StaffFormDialog> {
                         AppDropdown<DocumentType>(
                           isExpanded: true,
                           initialValue: _type,
-                          decoration: const InputDecoration(
-                            labelText: 'Tipo de documento',
+                          decoration: InputDecoration(
+                            labelText: context.l10n.staffTipoDeDocumento,
                           ),
                           items: [
                             for (final t in DocumentType.values)
@@ -246,10 +248,7 @@ class _StaffFormDialogState extends ConsumerState<StaffFormDialog> {
                       ],
                     ),
                     if (_editing)
-                      const InfoBanner(
-                        'Corrige el documento solo si estaba mal registrado. '
-                        'El trabajador conserva su historial.',
-                      ),
+                      InfoBanner(context.l10n.staffCorrigeElDocumentoSolo),
                     if (ref
                         .watch(identityLookupServiceProvider)
                         .isAvailable(_kind))
@@ -269,15 +268,12 @@ class _StaffFormDialogState extends ConsumerState<StaffFormDialog> {
                           label: Text(
                             _looking
                                 ? 'Consultando…'
-                                : 'Consultar y completar nombres',
+                                : context.l10n.staffConsultarYCompletarNombres,
                           ),
                         ),
                       )
                     else
-                      const InfoBanner(
-                        'La consulta automática no está disponible. '
-                        'Completa los datos manualmente.',
-                      ),
+                      InfoBanner(context.l10n.staffLaConsultaAutomaticaNo),
                     if (_lookupMessage != null)
                       InfoBanner(
                         _lookupMessage!,
@@ -289,14 +285,14 @@ class _StaffFormDialogState extends ConsumerState<StaffFormDialog> {
                   ],
                 ),
                 FormSection(
-                  title: 'Contacto',
-                  subtitle: 'El correo es el acceso a la aplicación.',
+                  title: context.l10n.inventoryContacto,
+                  subtitle: context.l10n.staffElCorreoEsEl,
                   children: [
                     TextFormField(
                       controller: _email,
                       enabled: !_editing,
-                      decoration: const InputDecoration(
-                        labelText: 'Correo',
+                      decoration: InputDecoration(
+                        labelText: context.l10n.staffCorreo,
                         prefixIcon: Icon(Icons.mail_outline),
                       ),
                       keyboardType: TextInputType.emailAddress,
@@ -306,8 +302,8 @@ class _StaffFormDialogState extends ConsumerState<StaffFormDialog> {
                       children: [
                         TextFormField(
                           controller: _celular,
-                          decoration: const InputDecoration(
-                            labelText: 'Celular',
+                          decoration: InputDecoration(
+                            labelText: context.l10n.staffCelular,
                             prefixText: '+51 ',
                             counterText: '',
                           ),
@@ -318,8 +314,9 @@ class _StaffFormDialogState extends ConsumerState<StaffFormDialog> {
                         ),
                         TextFormField(
                           controller: _alterno,
-                          decoration: const InputDecoration(
-                            labelText: 'Celular alternativo (opcional)',
+                          decoration: InputDecoration(
+                            labelText:
+                                context.l10n.staffCelularAlternativoOpcional,
                             prefixText: '+51 ',
                             counterText: '',
                           ),
@@ -333,24 +330,27 @@ class _StaffFormDialogState extends ConsumerState<StaffFormDialog> {
                   ],
                 ),
                 FormSection(
-                  title: 'Puesto',
+                  title: context.l10n.staffPuesto,
                   children: [
                     FormRow(
                       children: [
                         AppDropdown<UserRole>(
                           isExpanded: true,
                           initialValue: _role,
-                          decoration: const InputDecoration(labelText: 'Rol'),
+                          decoration: InputDecoration(
+                            labelText: context.l10n.staffRol,
+                          ),
                           items: [
                             for (final r in widget.assignableRoles)
                               DropdownMenuItem(value: r, child: Text(r.label)),
                           ],
-                          validator: (v) =>
-                              v == null ? 'Selecciona un rol.' : null,
+                          validator: (v) => v == null
+                              ? context.l10n.staffSeleccionaUnRol
+                              : null,
                           onChanged: (v) => setState(() => _role = v),
                         ),
                         PickerField(
-                          label: 'Fecha de ingreso',
+                          label: context.l10n.staffFechaDeIngreso,
                           value: StaffMember.formatDate(_ingreso),
                           onTap: _pickDate,
                         ),
@@ -366,9 +366,9 @@ class _StaffFormDialogState extends ConsumerState<StaffFormDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text('Cancelar'),
+          child: Text(context.l10n.commonCancel),
         ),
-        FilledButton(onPressed: _submit, child: const Text('Guardar')),
+        FilledButton(onPressed: _submit, child: Text(context.l10n.commonSave)),
       ],
     );
   }

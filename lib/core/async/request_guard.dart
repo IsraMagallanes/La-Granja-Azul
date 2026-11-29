@@ -2,6 +2,7 @@ import 'dart:async';
 
 import '../error/app_failure.dart';
 import '../error/error_mapper.dart';
+import '../../core/l10n/current_l10n.dart';
 
 /// Resultado de una solicitud protegida por [RequestGuard].
 sealed class GuardOutcome {
@@ -67,8 +68,7 @@ class RequestGuard {
     } on TimeoutException {
       return GuardFailed(
         AppFailure(
-          'No se recibió respuesta a tiempo (${timeout.inSeconds} s). '
-          'No se pudo confirmar la operación: revisa tu conexión e inténtalo de nuevo.',
+          currentL10n.msgCommonNoSeRecibioRespuesta(timeout.inSeconds),
           code: timeoutCode,
         ),
       );

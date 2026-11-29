@@ -18,6 +18,7 @@ import '../../orders/widgets/order_async_view.dart';
 import '../../users/models/app_user.dart';
 import '../services/kitchen_policy.dart';
 import '../widgets/force_ready_dialog.dart';
+import '../../../core/l10n/l10n.dart';
 
 StatusTone kitchenTone(KitchenStatus status) => switch (status) {
   KitchenStatus.pendiente => StatusTone.warning,
@@ -63,7 +64,7 @@ class _KitchenScreenState extends ConsumerState<KitchenScreen> {
   Widget build(BuildContext context) {
     final session = ref.watch(sessionProvider).value;
     if (session is! Authenticated) {
-      return const Center(child: Text('Inicia sesión para ver la cocina.'));
+      return Center(child: Text(context.l10n.kitchenIniciaSesionParaVer));
     }
     final user = session.user;
     return OrderAsyncView(
@@ -82,9 +83,9 @@ class _KitchenScreenState extends ConsumerState<KitchenScreen> {
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const SectionHeader(
-                    title: 'Cocina',
-                    subtitle: 'Pedidos registrados, del más antiguo al más reciente. Hora de Lima.',
+                  SectionHeader(
+                    title: context.l10n.navKitchen,
+                    subtitle: context.l10n.kitchenPedidosRegistradosDelMas,
                   ),
                   if (!wide)
                     Wrap(
@@ -169,9 +170,9 @@ class _Column extends StatelessWidget {
           ),
         Expanded(
           child: orders.isEmpty
-              ? const StateMessage(
+              ? StateMessage(
                   icon: Icons.soup_kitchen,
-                  title: 'Sin pedidos aquí.',
+                  title: context.l10n.kitchenSinPedidosAqui,
                 )
               : ListView(
                   children: [
@@ -206,7 +207,10 @@ class _Ticket extends ConsumerWidget {
     final registered = order.registeredAt;
     final byline = registered == null
         ? order.waiterName
-        : '${order.waiterName} · registrado ${LimaTime.formatTime(registered)}';
+        : context.l10n.kitchenRegisteredAt(
+            order.waiterName,
+            LimaTime.formatTime(registered),
+          );
     final items = ref.watch(orderItemsProvider(order.id));
     return Card(
       margin: const EdgeInsets.only(bottom: 10),
@@ -250,7 +254,7 @@ class _Ticket extends ConsumerWidget {
             const Divider(),
             items.when(
               loading: () => const LinearProgressIndicator(),
-              error: (_, _) => const Text('No se pudo cargar el detalle.'),
+              error: (_, _) => Text(context.l10n.kitchenNoSePudoCargarEl),
               data: (list) => Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -272,9 +276,10 @@ class _Ticket extends ConsumerWidget {
                 alignment: Alignment.centerRight,
                 child: OperationButton(
                   label: switch (next) {
-                    KitchenStatus.preparando => 'Empezar a preparar',
-                    KitchenStatus.listo => 'Marcar listo',
-                    _ => 'Marcar entregado',
+                    KitchenStatus.preparando =>
+                      context.l10n.kitchenStartPreparing,
+                    KitchenStatus.listo => context.l10n.kitchenMarkReady,
+                    _ => context.l10n.kitchenMarkDelivered,
                   },
                   onPressed: () async {
                     final service = ref.read(orderServiceProvider);
@@ -301,7 +306,7 @@ class _Ticket extends ConsumerWidget {
               )
             else if (order.kitchen == KitchenStatus.listo)
               Text(
-                'Listo: espera al mesero.',
+                context.l10n.kitchenListoEsperaAlMesero,
                 style: TextStyle(color: AppColors.successFg),
               ),
           ],

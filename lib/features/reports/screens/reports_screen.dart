@@ -8,10 +8,12 @@ import '../../../core/time/lima_time.dart';
 import '../../../core/widgets/page_scaffold.dart';
 import '../../../core/widgets/ui_kit.dart';
 import '../../cashier/models/cash_models.dart';
+import '../../cashier/widgets/payment_text.dart';
 import '../../inventory/models/inventory_models.dart';
 import '../../orders/widgets/order_async_view.dart';
 import '../controllers/report_providers.dart';
 import '../models/report_models.dart';
+import '../../../core/l10n/l10n.dart';
 
 /// Reportes y estadísticas de Admin y Superadmin: ventas, platos, asistencia
 /// e inventario, por periodo (días de Lima). Solo lectura.
@@ -24,16 +26,23 @@ class ReportsScreen extends StatefulWidget {
 class _ReportsScreenState extends State<ReportsScreen> {
   ReportPeriod _period = ReportPeriod.today;
 
-  static const _tabs = [
-    ('Ventas', Icons.attach_money),
-    ('Platos', Icons.restaurant_menu),
-    ('Asistencia', Icons.access_time),
-    ('Inventario', Icons.inventory_2),
+  static const _tabIcons = [
+    Icons.attach_money,
+    Icons.restaurant_menu,
+    Icons.access_time,
+    Icons.inventory_2,
+  ];
+
+  List<String> _tabLabels(BuildContext context) => [
+    context.l10n.reportTabSales,
+    context.l10n.reportTabDishes,
+    context.l10n.reportTabAttendance,
+    context.l10n.reportTabInventory,
   ];
 
   @override
   Widget build(BuildContext context) => DefaultTabController(
-    length: _tabs.length,
+    length: _tabIcons.length,
     child: Column(
       children: [
         Material(
@@ -44,7 +53,8 @@ class _ReportsScreenState extends State<ReportsScreen> {
                 isScrollable: true,
                 tabAlignment: TabAlignment.start,
                 tabs: [
-                  for (final t in _tabs) Tab(icon: Icon(t.$2), text: t.$1),
+                  for (var i = 0; i < _tabIcons.length; i++)
+                    Tab(icon: Icon(_tabIcons[i]), text: _tabLabels(context)[i]),
                 ],
               ),
               Padding(
@@ -116,7 +126,7 @@ class _RefreshHeader extends StatelessWidget {
       ),
       if (onRefresh != null)
         IconButton(
-          tooltip: 'Actualizar',
+          tooltip: context.l10n.ratesRefresh,
           icon: const Icon(Icons.refresh),
           onPressed: onRefresh,
         ),
@@ -138,8 +148,8 @@ class SalesTab extends ConsumerWidget {
         child: ListView(
           children: [
             _RefreshHeader(
-              title: 'Ventas · ${period.label}',
-              subtitle: 'Pedidos cobrados en Caja. Horas de Lima.',
+              title: context.l10n.reportVentas(period.label),
+              subtitle: context.l10n.reportPedidosCobradosEnCajaHoras,
               onRefresh: () => ref.invalidate(salesReportProvider(period)),
             ),
             Wrap(
@@ -148,18 +158,22 @@ class SalesTab extends ConsumerWidget {
               children: [
                 _stat(
                   Icons.attach_money,
-                  'Total vendido',
+                  context.l10n.reportTotalSold,
                   context.money(r.total),
                 ),
-                _stat(Icons.receipt_long, 'Ventas', '${r.count}'),
+                _stat(
+                  Icons.receipt_long,
+                  context.l10n.reportTabSales,
+                  '${r.count}',
+                ),
                 _stat(
                   Icons.trending_up,
-                  'Ticket promedio',
+                  context.l10n.reportAverageTicket,
                   context.money(r.average),
                 ),
                 _stat(
                   Icons.schedule,
-                  'Hora pico',
+                  context.l10n.reportPeakHour,
                   r.peakHour == null
                       ? '—'
                       : '${r.peakHour.toString().padLeft(2, '0')}:00',
@@ -168,27 +182,99 @@ class SalesTab extends ConsumerWidget {
             ),
             const SizedBox(height: 16),
             if (r.count == 0)
-              const StateMessage(
+              StateMessage(
                 icon: Icons.bar_chart,
-                title: 'No hay ventas en este periodo.',
+                title: context.l10n.cashierNoHayVentasEnEste,
               )
             else ...[
               PanelCard(
-                title: 'Por método de pago',
+                title: context.l10n.reportPorMetodoDePago,
                 child: Column(
                   children: [
                     for (final m in PaymentMethod.values)
                       _line(
                         m.label,
-                        context.money(r.byMethod[m]!),
+                        '${context.money(r.byMethod[m]!)} · ${context.l10n.cashierOperaciones(r.countByMethod[m] ?? 0)}',
                         r.total == 0 ? 0 : r.byMethod[m]! / r.total,
                       ),
+                    const Divider(),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            context.l10n.reportOperacionesMixtas(
+                              r.mixedPayments.length,
+                              context.money(r.mixedTotal),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    Text(
+                      context.l10n.reportMixtasYaRepartidas,
+                      style: TextStyle(color: AppColors.inkMuted, fontSize: 12),
+                    ),
                   ],
                 ),
               ),
+              if (r.mixedPayments.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                PanelCard(
+                  title: context.l10n.reportDesglosePagosMixtos,
+                  child: Column(
+                    children: [
+                      for (final p in r.mixedPayments.take(30))
+                        ListTile(
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
+                          title: Text(
+                            '${p.placeLabel} · ${context.money(p.total)}',
+                          ),
+                          subtitle: Text(paymentBreakdownText(context, p)),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
               const SizedBox(height: 12),
               PanelCard(
-                title: 'Por día',
+                title: context.l10n.reportComprobantesSolicitados,
+                child: r.receiptRequests.isEmpty
+                    ? Text(context.l10n.reportSinComprobantes)
+                    : Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            context.l10n.reportComprobantesResumen(
+                              r.boletaCount,
+                              r.invoiceCount,
+                            ),
+                            style: const TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                          Text(
+                            context.l10n.receiptNoEmitidosAun,
+                            style: TextStyle(
+                              color: AppColors.inkMuted,
+                              fontSize: 12,
+                            ),
+                          ),
+                          for (final p in r.receiptRequests.take(30))
+                            ListTile(
+                              dense: true,
+                              contentPadding: EdgeInsets.zero,
+                              title: Text(
+                                '${p.placeLabel} · ${context.money(p.total)}',
+                              ),
+                              subtitle: Text(
+                                receiptSummaryText(context, p.receipt!),
+                              ),
+                            ),
+                        ],
+                      ),
+              ),
+              const SizedBox(height: 12),
+              PanelCard(
+                title: context.l10n.reportPorDia,
                 child: Column(
                   children: [
                     for (final d in r.byDay)
@@ -202,7 +288,7 @@ class SalesTab extends ConsumerWidget {
               ),
               const SizedBox(height: 12),
               PanelCard(
-                title: 'Por cajero',
+                title: context.l10n.reportPorCajero,
                 child: Column(
                   children: [
                     for (final c in r.byCashier)
@@ -253,10 +339,8 @@ class _DishesTabState extends ConsumerState<DishesTab> {
   Widget build(BuildContext context) {
     final period = widget.period;
     final header = SectionHeader(
-      title: 'Platos · ${period.label}',
-      subtitle:
-          'Lo más vendido, con costo y margen estimados según las recetas. '
-          'Lee los detalles de cada pedido (hasta $maxDishOrders).',
+      title: context.l10n.reportPlatos(period.label),
+      subtitle: context.l10n.reportLoMasVendidoCon(maxDishOrders),
     );
     if (_requested != period) {
       return PageBody(
@@ -266,7 +350,7 @@ class _DishesTabState extends ConsumerState<DishesTab> {
             FilledButton.icon(
               icon: const Icon(Icons.analytics),
               onPressed: () => setState(() => _requested = period),
-              label: const Text('Analizar platos vendidos'),
+              label: Text(context.l10n.reportAnalizarPlatosVendidos),
             ),
           ],
         ),
@@ -279,8 +363,8 @@ class _DishesTabState extends ConsumerState<DishesTab> {
         child: ListView(
           children: [
             _RefreshHeader(
-              title: 'Platos · ${period.label}',
-              subtitle: 'Costo y margen estimados con el costo vigente de los insumos.',
+              title: context.l10n.reportPlatos(period.label),
+              subtitle: context.l10n.reportCostoYMargenEstimadosCon,
               onRefresh: () => ref.invalidate(dishReportProvider(period)),
             ),
             if (r.truncated)
@@ -289,7 +373,7 @@ class _DishesTabState extends ConsumerState<DishesTab> {
                 child: ListTile(
                   leading: Icon(Icons.info, color: AppColors.warnFg),
                   title: Text(
-                    'Solo se analizaron los $maxDishOrders pedidos más recientes del periodo.',
+                    context.l10n.reportSoloSeAnalizaronLos(maxDishOrders),
                   ),
                 ),
               ),
@@ -297,12 +381,24 @@ class _DishesTabState extends ConsumerState<DishesTab> {
               spacing: 12,
               runSpacing: 12,
               children: [
-                _stat(Icons.restaurant_menu, 'Platos vendidos', '${r.units}'),
-                _stat(Icons.attach_money, 'Ingreso', context.money(r.revenue)),
-                _stat(Icons.receipt_long, 'Pedidos', '${r.orders}'),
+                _stat(
+                  Icons.restaurant_menu,
+                  context.l10n.reportDishesSold,
+                  '${r.units}',
+                ),
+                _stat(
+                  Icons.attach_money,
+                  context.l10n.reportRevenue,
+                  context.money(r.revenue),
+                ),
+                _stat(
+                  Icons.receipt_long,
+                  context.l10n.reportOrders,
+                  '${r.orders}',
+                ),
                 _stat(
                   Icons.trending_up,
-                  'Margen estimado',
+                  context.l10n.reportEstimatedMargin,
                   r.coveredRevenue == 0
                       ? '—'
                       : context.money(r.coveredRevenue - r.coveredCost),
@@ -314,14 +410,14 @@ class _DishesTabState extends ConsumerState<DishesTab> {
               Padding(
                 padding: const EdgeInsets.only(bottom: 8),
                 child: Text(
-                  '${r.withoutRecipe} plato(s) sin receta: no entran al margen.',
+                  context.l10n.reportDishesWithoutRecipe(r.withoutRecipe),
                   style: TextStyle(color: AppColors.inkMuted),
                 ),
               ),
             if (r.rows.isEmpty)
-              const StateMessage(
+              StateMessage(
                 icon: Icons.restaurant_menu,
-                title: 'No hay platos vendidos en este periodo.',
+                title: context.l10n.reportNoHayPlatosVendidosEn,
               ),
             for (final (i, d) in r.rows.indexed)
               Card(
@@ -336,8 +432,14 @@ class _DishesTabState extends ConsumerState<DishesTab> {
                   ),
                   subtitle: Text(
                     d.cost == null
-                        ? 'Ingreso ${context.money(d.revenue)} · sin receta'
-                        : 'Ingreso ${context.money(d.revenue)} · costo ${context.money(d.cost!)} · margen ${context.money(d.margin!)}',
+                        ? context.l10n.reportIngresoSinReceta(
+                            context.money(d.revenue),
+                          )
+                        : context.l10n.reportIngresoCostoMargen(
+                            context.money(d.revenue),
+                            context.money(d.cost!),
+                            context.money(d.margin!),
+                          ),
                   ),
                   trailing: Text(
                     '× ${d.quantity}',
@@ -367,27 +469,35 @@ class AttendanceTab extends ConsumerWidget {
       child: ListView(
         children: [
           SectionHeader(
-            title: 'Asistencia · ${period.label}',
-            subtitle: 'Jornadas y horas por persona. Solo informa; no calcula pagos ni sanciones.',
+            title: context.l10n.reportAsistencia(period.label),
+            subtitle: context.l10n.reportJornadasYHorasPorPersona,
           ),
           Wrap(
             spacing: 12,
             runSpacing: 12,
             children: [
-              _stat(Icons.people, 'Personas', '${r.workers.length}'),
-              _stat(Icons.event_available, 'Jornadas', '${r.shifts}'),
+              _stat(
+                Icons.people,
+                context.l10n.reportPeople,
+                '${r.workers.length}',
+              ),
+              _stat(
+                Icons.event_available,
+                context.l10n.reportShifts,
+                '${r.shifts}',
+              ),
               _stat(
                 Icons.schedule,
-                'Horas',
+                context.l10n.reportHours,
                 (r.minutes / 60).toStringAsFixed(1),
               ),
             ],
           ),
           const SizedBox(height: 12),
           if (r.workers.isEmpty)
-            const StateMessage(
+            StateMessage(
               icon: Icons.access_time,
-              title: 'No hay asistencias en este periodo.',
+              title: context.l10n.reportNoHayAsistenciasEnEste,
             ),
           for (final w in r.workers)
             Card(
@@ -397,12 +507,14 @@ class AttendanceTab extends ConsumerWidget {
                   style: const TextStyle(fontWeight: FontWeight.w800),
                 ),
                 subtitle: Text(
-                  '${w.shifts} jornadas'
-                  '${w.open > 0 ? ' · ${w.open} abierta(s)' : ''}'
-                  '${w.regularized > 0 ? ' · ${w.regularized} regularizada(s)' : ''}',
+                  context.l10n.reportWorkerSummary(
+                    w.shifts,
+                    w.open,
+                    w.regularized,
+                  ),
                 ),
                 trailing: Text(
-                  '${w.hours.toStringAsFixed(1)} h',
+                  context.l10n.reportHoursValue(w.hours.toStringAsFixed(1)),
                   style: const TextStyle(
                     fontWeight: FontWeight.w800,
                     fontSize: 16,
@@ -428,8 +540,8 @@ class InventoryTab extends ConsumerWidget {
       child: ListView(
         children: [
           _RefreshHeader(
-            title: 'Inventario y costos · ${period.label}',
-            subtitle: 'Valor del stock actual, compras recibidas y mermas del periodo.',
+            title: context.l10n.reportInventarioYCostos(period.label),
+            subtitle: context.l10n.reportValorDelStockActualCompras,
             onRefresh: () => ref.invalidate(inventoryReportProvider(period)),
           ),
           Wrap(
@@ -438,27 +550,39 @@ class InventoryTab extends ConsumerWidget {
             children: [
               _stat(
                 Icons.inventory_2,
-                'Valor del stock',
+                context.l10n.reportStockValue,
                 context.money(r.valuation),
               ),
               _stat(
                 Icons.shopping_cart,
-                'Compras recibidas',
+                context.l10n.reportPurchasesReceived,
                 context.money(r.purchased),
               ),
-              _stat(Icons.local_shipping, 'N.º de compras', '${r.purchases}'),
+              _stat(
+                Icons.local_shipping,
+                context.l10n.reportPurchaseCount,
+                '${r.purchases}',
+              ),
               _stat(
                 Icons.delete_outline,
-                'Mermas (costo)',
+                context.l10n.reportWasteCost,
                 context.money(r.wasteCost),
               ),
-              _stat(Icons.warning_amber, 'Stock bajo', '${r.low.length}'),
-              _stat(Icons.remove_shopping_cart, 'Agotados', '${r.out}'),
+              _stat(
+                Icons.warning_amber,
+                context.l10n.reportLowStock,
+                '${r.low.length}',
+              ),
+              _stat(
+                Icons.remove_shopping_cart,
+                context.l10n.reportOutOfStock,
+                '${r.out}',
+              ),
             ],
           ),
           const SizedBox(height: 12),
           PanelCard(
-            title: 'Movimientos del periodo',
+            title: context.l10n.reportMovimientosDelPeriodo,
             child: Column(
               children: [
                 for (final k in MovementKind.values)
@@ -479,9 +603,9 @@ class InventoryTab extends ConsumerWidget {
           ),
           const SizedBox(height: 12),
           PanelCard(
-            title: 'Insumos con stock bajo',
+            title: context.l10n.reportInsumosConStockBajo,
             child: r.low.isEmpty
-                ? const Text('Ninguno.')
+                ? Text(context.l10n.reportNinguno)
                 : Column(
                     children: [
                       for (final s in r.low)
@@ -489,7 +613,10 @@ class InventoryTab extends ConsumerWidget {
                           dense: true,
                           title: Text(s.name),
                           subtitle: Text(
-                            'Mínimo ${Qty.format(s.minStock)} ${s.unit.label}',
+                            context.l10n.reportMinimo(
+                              Qty.format(s.minStock),
+                              s.unit.label,
+                            ),
                           ),
                           trailing: Text(
                             s.stockLabel,
@@ -505,8 +632,9 @@ class InventoryTab extends ConsumerWidget {
           Padding(
             padding: const EdgeInsets.only(top: 8),
             child: Text(
-              'Generado ${LimaTime.formatDateTime(DateTime.now())} (hora de Lima). '
-              'El valor y el costo de mermas usan el costo vigente de cada insumo.',
+              context.l10n.reportGeneradoHoraDeLima(
+                LimaTime.formatDateTime(DateTime.now()),
+              ),
               style: TextStyle(fontSize: 12, color: AppColors.inkMuted),
             ),
           ),

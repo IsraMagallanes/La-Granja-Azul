@@ -4,6 +4,7 @@ import '../../../core/error/app_failure.dart';
 import '../barcode/barcode_code.dart';
 import '../models/inventory_models.dart';
 import '../repositories/inventory_repository.dart';
+import '../../../core/l10n/current_l10n.dart';
 
 abstract final class InventoryValidation {
   static const maxCost =
@@ -16,7 +17,7 @@ abstract final class InventoryValidation {
   static String? name(String? v, {int min = 2, int max = 60}) {
     final t = (v ?? '').trim();
     return t.length < min || t.length > max
-        ? 'Entre $min y $max caracteres.'
+        ? currentL10n.msgInventoryEntreYCaracteres(min, max)
         : null;
   }
 
@@ -24,15 +25,17 @@ abstract final class InventoryValidation {
     final t = (v ?? '').trim();
     return t.isEmpty || RegExp(r'^\d{11}$').hasMatch(t)
         ? null
-        : 'El RUC tiene 11 dígitos (o déjalo vacío).';
+        : currentL10n.msgInventoryElRucTiene11;
   }
 
   static String? reason(String? v) =>
       (v ?? '').trim().length < 3 || (v ?? '').trim().length > 120
-      ? 'Motivo de 3 a 120 caracteres.'
+      ? currentL10n.msgInventoryMotivoDe3A
       : null;
 }
 
+/// Reglas del inventario: insumos, costos, movimientos de stock, proveedores,
+/// compras y recetas. Valida y delega la persistencia en [InventoryRepository].
 class InventoryService {
   const InventoryService(this.repository);
   final InventoryRepository repository;
@@ -47,11 +50,11 @@ class InventoryService {
     Uint8List? photo,
   }) async {
     final error = InventoryValidation.name(name);
-    if (error != null) _fail('Nombre: $error');
+    if (error != null) _fail(currentL10n.msgInventoryNombre(error));
     _checkMin(minStock);
     if (barcode != null &&
         BarcodeCode.normalize(barcode.code) != barcode.code) {
-      _fail('El código de barras no es válido.');
+      _fail(currentL10n.msgInventoryElCodigoDeBarras);
     }
     return repository.createSupply(
       name.trim(),
@@ -69,7 +72,7 @@ class InventoryService {
     required bool active,
   }) async {
     final error = InventoryValidation.name(name);
-    if (error != null) _fail('Nombre: $error');
+    if (error != null) _fail(currentL10n.msgInventoryNombre(error));
     _checkMin(minStock);
     return repository.editSupply(
       supply.id,
@@ -81,7 +84,7 @@ class InventoryService {
 
   void _checkMin(int minStock) {
     if (minStock < 0 || minStock > Qty.max) {
-      _fail('El stock mínimo no es válido.');
+      _fail(currentL10n.msgInventoryElStockMinimoNo);
     }
   }
 
@@ -92,7 +95,7 @@ class InventoryService {
     required String actorUid,
   }) async {
     if (unitCost < 0 || unitCost > InventoryValidation.maxCost) {
-      _fail('El costo no es válido.');
+      _fail(currentL10n.msgInventoryElCostoNoEs);
     }
     return repository.setSupplyCost(supply.id, unitCost, actorUid: actorUid);
   }
@@ -108,19 +111,22 @@ class InventoryService {
     required String actorUid,
   }) async {
     if (kind == MovementKind.compra) {
-      _fail('Las compras se registran recibiendo una compra.');
+      _fail(currentL10n.msgInventoryLasComprasSeRegistran);
     }
-    if (quantity <= 0 || quantity > Qty.max) _fail('La cantidad no es válida.');
-    if (!supply.active) _fail('El insumo está desactivado.');
+    if (quantity <= 0 || quantity > Qty.max) {
+      _fail(currentL10n.msgInventoryLaCantidadNoEs);
+    }
+    if (!supply.active) _fail(currentL10n.msgInventoryElInsumoEstaDesactivado);
     final error = InventoryValidation.reason(reason);
     if (error != null) _fail(error);
     final sign = kind == MovementKind.ajuste ? (increase ? 1 : -1) : kind.sign;
     final delta = sign * quantity;
     if (supply.stock + delta < 0) {
-      _fail('No hay stock suficiente (${supply.stockLabel}).');
+      _fail(currentL10n.msgInventoryNoHayStockSuficiente2(supply.stockLabel));
     }
-    if (supply.stock + delta > Qty.max)
-      _fail('El stock resultante es demasiado alto.');
+    if (supply.stock + delta > Qty.max) {
+      _fail(currentL10n.msgInventoryElStockResultanteEs);
+    }
     return repository.moveStock(
       supply.id,
       kind,
@@ -142,7 +148,7 @@ class InventoryService {
         InventoryValidation.name(name, max: 80) ?? InventoryValidation.ruc(ruc);
     if (error != null) _fail(error);
     if (phone.trim().length > 20 || contact.trim().length > 80) {
-      _fail('Teléfono (20) o contacto (80) demasiado largo.');
+      _fail(currentL10n.msgInventoryTelefono20OContacto);
     }
     return repository.saveSupplier(
       current?.id,
@@ -160,20 +166,25 @@ class InventoryService {
     required String actorUid,
   }) async {
     if (supplier == null || !supplier.active) {
-      _fail('Elige un proveedor activo.');
+      _fail(currentL10n.msgInventoryEligeUnProveedorActivo);
     }
-    if (lines.isEmpty) _fail('Agrega al menos un insumo.');
+    if (lines.isEmpty) _fail(currentL10n.msgInventoryAgregaAlMenosUn);
     if (lines.length > InventoryValidation.maxLines) {
-      _fail('Una compra admite hasta ${InventoryValidation.maxLines} insumos.');
+      _fail(
+        currentL10n.msgInventoryUnaCompraAdmiteHasta(
+          InventoryValidation.maxLines,
+        ),
+      );
     }
     if (lines.map((l) => l.supplyId).toSet().length != lines.length) {
-      _fail('Un insumo solo puede aparecer una vez en la compra.');
+      _fail(currentL10n.msgInventoryUnInsumoSoloPuede2);
     }
     for (final l in lines) {
-      if (l.qty <= 0 || l.qty > Qty.max)
-        _fail('Cantidad no válida en «${l.name}».');
+      if (l.qty <= 0 || l.qty > Qty.max) {
+        _fail(currentL10n.msgInventoryCantidadNoValidaEn(l.name));
+      }
       if (l.unitCost < 0 || l.unitCost > InventoryValidation.maxCost) {
-        _fail('Costo no válido en «${l.name}».');
+        _fail(currentL10n.msgInventoryCostoNoValidoEn(l.name));
       }
     }
     return repository.createPurchase(supplier, lines, actorUid: actorUid);
@@ -186,13 +197,13 @@ class InventoryService {
     bool isAdmin = false,
   }) async {
     if (purchase.status != PurchaseStatus.pendiente) {
-      _fail('Esta compra ya no está pendiente.');
+      _fail(currentL10n.msgInventoryEstaCompraYaNo);
     }
     if (purchase.invalidLines > 0) {
-      _fail('La compra tiene líneas ilegibles y no se puede recibir.');
+      _fail(currentL10n.msgInventoryLaCompraTieneLineas);
     }
     if (!isAdmin && purchase.createdBy == actorUid) {
-      _fail('La compra debe recibirla otra persona de la administración.');
+      _fail(currentL10n.msgInventoryLaCompraDebeRecibirla);
     }
     return repository.receivePurchase(purchase.id, actorUid: actorUid);
   }
@@ -203,7 +214,7 @@ class InventoryService {
     required String actorUid,
   }) async {
     if (purchase.status != PurchaseStatus.pendiente) {
-      _fail('Esta compra ya no está pendiente.');
+      _fail(currentL10n.msgInventoryEstaCompraYaNo);
     }
     final error = InventoryValidation.reason(reason);
     if (error != null) _fail(error);
@@ -221,15 +232,17 @@ class InventoryService {
   }) async {
     if (ingredients.length > InventoryValidation.maxIngredients) {
       _fail(
-        'Una receta admite hasta ${InventoryValidation.maxIngredients} insumos.',
+        currentL10n.msgInventoryUnaRecetaAdmiteHasta(
+          InventoryValidation.maxIngredients,
+        ),
       );
     }
     if (ingredients.map((i) => i.supplyId).toSet().length !=
         ingredients.length) {
-      _fail('Un insumo solo puede aparecer una vez en la receta.');
+      _fail(currentL10n.msgInventoryUnInsumoSoloPuede);
     }
     if (ingredients.any((i) => i.qty <= 0 || i.qty > Qty.max)) {
-      _fail('Todas las cantidades deben ser mayores que cero.');
+      _fail(currentL10n.msgInventoryTodasLasCantidadesDeben);
     }
     return repository.saveRecipe(dishId, ingredients, actorUid: actorUid);
   }

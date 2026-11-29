@@ -8,6 +8,9 @@ import 'package:granja_azul/features/cashier/screens/cashier_screen.dart';
 import 'package:granja_azul/features/orders/controllers/order_providers.dart';
 import 'package:granja_azul/core/error/app_failure.dart';
 import 'package:granja_azul/features/cashier/models/cash_models.dart';
+import 'package:granja_azul/core/validators/peru_ids.dart';
+import 'package:granja_azul/features/cashier/models/payment_plan.dart';
+import 'package:granja_azul/features/cashier/models/receipt_request.dart';
 import 'package:granja_azul/features/cashier/repositories/cash_repository.dart';
 import 'package:granja_azul/features/cashier/services/cash_service.dart';
 import 'package:granja_azul/features/orders/models/order_item.dart';
@@ -32,10 +35,9 @@ class FakeCashRepository implements CashRepository {
   @override
   Future<void> charge({
     required String orderId,
-    required int totalCents,
-    required PaymentMethod method,
-    required int receivedCents,
+    required PaymentPlan plan,
     required String actorUid,
+    ReceiptRequest? receipt,
   }) async {
     chargeCalls++;
     if (failNext) {
@@ -46,8 +48,11 @@ class FakeCashRepository implements CashRepository {
       throw const AppFailure('Este pedido ya fue cobrado.');
     }
     payments[orderId] = {
-      'total': totalCents,
-      'metodo': method,
+      'total': plan.total,
+      'metodo': plan.single,
+      'desglose': plan.lines,
+      'vuelto': plan.change,
+      'comprobante': receipt,
       'por': actorUid,
     };
     orderState[orderId] = 'pagado';
@@ -119,6 +124,7 @@ Payment pay(PaymentMethod m, int total) => Payment(
   received: total,
   change: 0,
   byName: 'Caja',
+  breakdown: {m: total},
 );
 
 void main() {
@@ -166,8 +172,11 @@ void main() {
         final change = await service.charge(
           order: order(),
           box: box,
-          method: PaymentMethod.efectivo,
-          receivedCents: 6000,
+          planFor: (t) => PaymentPlan(
+            total: t,
+            lines: {PaymentMethod.efectivo: t},
+            cashReceived: 6000,
+          ),
           actorUid: 'cash',
         );
         expect(change, 900);
@@ -188,8 +197,8 @@ void main() {
         final change = await CashService(repo, orders).charge(
           order: order(),
           box: box,
-          method: m,
-          receivedCents: 99999,
+          planFor: (t) =>
+              PaymentPlan(total: t, lines: {m: t}, cashReceived: 99999),
           actorUid: 'cash',
         );
         expect(change, 0);
@@ -202,8 +211,11 @@ void main() {
         service.charge(
           order: order(),
           box: box,
-          method: PaymentMethod.efectivo,
-          receivedCents: 5000,
+          planFor: (t) => PaymentPlan(
+            total: t,
+            lines: {PaymentMethod.efectivo: t},
+            cashReceived: 5000,
+          ),
           actorUid: 'cash',
         ),
         throwsA(isA<AppFailure>()),
@@ -220,8 +232,11 @@ void main() {
           service.charge(
             order: order(),
             box: box,
-            method: PaymentMethod.efectivo,
-            receivedCents: 6000,
+            planFor: (t) => PaymentPlan(
+              total: t,
+              lines: {PaymentMethod.efectivo: t},
+              cashReceived: 6000,
+            ),
             actorUid: 'cash',
           ),
           throwsA(isA<AppFailure>()),
@@ -232,8 +247,11 @@ void main() {
         await service.charge(
           order: order(),
           box: box,
-          method: PaymentMethod.efectivo,
-          receivedCents: 6000,
+          planFor: (t) => PaymentPlan(
+            total: t,
+            lines: {PaymentMethod.efectivo: t},
+            cashReceived: 6000,
+          ),
           actorUid: 'cash',
         );
         expect(cash.tableOwner['1'], isNull);
@@ -245,16 +263,22 @@ void main() {
       await service.charge(
         order: order(),
         box: box,
-        method: PaymentMethod.efectivo,
-        receivedCents: 6000,
+        planFor: (t) => PaymentPlan(
+          total: t,
+          lines: {PaymentMethod.efectivo: t},
+          cashReceived: 6000,
+        ),
         actorUid: 'cash',
       );
       await expectLater(
         service.charge(
           order: order(status: OrderStatus.pagado),
           box: box,
-          method: PaymentMethod.efectivo,
-          receivedCents: 6000,
+          planFor: (t) => PaymentPlan(
+            total: t,
+            lines: {PaymentMethod.efectivo: t},
+            cashReceived: 6000,
+          ),
           actorUid: 'cash',
         ),
         throwsA(isA<AppFailure>()),
@@ -264,8 +288,11 @@ void main() {
         service.charge(
           order: order(),
           box: box,
-          method: PaymentMethod.efectivo,
-          receivedCents: 6000,
+          planFor: (t) => PaymentPlan(
+            total: t,
+            lines: {PaymentMethod.efectivo: t},
+            cashReceived: 6000,
+          ),
           actorUid: 'cash2',
         ),
         throwsA(isA<AppFailure>()),
@@ -278,8 +305,11 @@ void main() {
       Future<void> attempt(RestaurantOrder o, CashBox? b) => service.charge(
         order: o,
         box: b,
-        method: PaymentMethod.efectivo,
-        receivedCents: 6000,
+        planFor: (t) => PaymentPlan(
+          total: t,
+          lines: {PaymentMethod.efectivo: t},
+          cashReceived: 6000,
+        ),
         actorUid: 'cash',
       );
       await expectLater(attempt(order(), null), throwsA(isA<AppFailure>()));
@@ -300,8 +330,11 @@ void main() {
         service.charge(
           order: order(),
           box: box,
-          method: PaymentMethod.tarjeta,
-          receivedCents: 0,
+          planFor: (t) => PaymentPlan(
+            total: t,
+            lines: {PaymentMethod.tarjeta: t},
+            cashReceived: 0,
+          ),
           actorUid: 'cash',
         ),
         throwsA(isA<AppFailure>()),
@@ -413,6 +446,263 @@ void main() {
         actorUid: 'cash',
       );
       expect(cash.closed, (15000, 'Faltó sencillo'));
+    });
+  });
+
+  group('pago mixto', () {
+    PaymentPlan plan(
+      Map<PaymentMethod, int> lines, {
+      int total = 5100,
+      int? cash,
+    }) => PaymentPlan(total: total, lines: lines, cashReceived: cash);
+
+    test('Yape 30 + efectivo 20 de una venta de 50 cuadra sin vuelto', () {
+      final p = plan({
+        PaymentMethod.yape: 3000,
+        PaymentMethod.efectivo: 2000,
+      }, total: 5000);
+      expect(p.error, isNull);
+      expect(p.isMixed, isTrue);
+      expect(p.change, 0);
+    });
+
+    test('falta, excede, ceros, negativos y vacío se rechazan', () {
+      expect(
+        plan({PaymentMethod.yape: 3000, PaymentMethod.efectivo: 2000}).error,
+        isNotNull,
+      ); // falta 1.00
+      expect(
+        plan({PaymentMethod.yape: 3000, PaymentMethod.efectivo: 2200}).error,
+        isNotNull,
+      ); // excede
+      expect(
+        plan({PaymentMethod.yape: 5100, PaymentMethod.efectivo: 0}).error,
+        isNotNull,
+      );
+      expect(plan({}).error, isNotNull);
+      expect(
+        plan({PaymentMethod.yape: -100, PaymentMethod.efectivo: 5200}).error,
+        isNotNull,
+      );
+    });
+
+    test('el vuelto sale solo del efectivo del reparto', () {
+      final p = plan({
+        PaymentMethod.yape: 3000,
+        PaymentMethod.efectivo: 2100,
+      }, cash: 3000);
+      expect(p.change, 900);
+      expect(p.receivedTotal, 6000);
+      expect(
+        plan({
+          PaymentMethod.yape: 3000,
+          PaymentMethod.efectivo: 2100,
+        }, cash: 2000).error,
+        isNotNull,
+      );
+      expect(
+        plan({
+          PaymentMethod.yape: 2500,
+          PaymentMethod.tarjeta: 2600,
+        }, cash: 9999).change,
+        0,
+      );
+    });
+
+    test('cuatro métodos a la vez son válidos', () {
+      expect(
+        plan({
+          PaymentMethod.efectivo: 1000,
+          PaymentMethod.tarjeta: 1100,
+          PaymentMethod.yape: 1000,
+          PaymentMethod.plin: 2000,
+        }).error,
+        isNull,
+      );
+    });
+
+    test(
+      'el servicio guarda desglose y comprobante y devuelve el vuelto',
+      () async {
+        const request = ReceiptRequest(
+          type: ReceiptType.boleta,
+          document: '12345678',
+        );
+        final change = await service.charge(
+          order: order(),
+          box: box,
+          planFor: (t) => plan(
+            {PaymentMethod.yape: 3000, PaymentMethod.efectivo: 2100},
+            total: t,
+            cash: 3000,
+          ),
+          receipt: request,
+          actorUid: 'cash',
+        );
+        expect(change, 900);
+        final saved = cash.payments['o1']!;
+        expect(saved['metodo'], isNull); // mixto: no hay método único
+        expect(saved['desglose'], {
+          PaymentMethod.yape: 3000,
+          PaymentMethod.efectivo: 2100,
+        });
+        expect(saved['comprobante'], request);
+      },
+    );
+
+    test('un reparto incorrecto no llega al repositorio', () async {
+      await expectLater(
+        service.charge(
+          order: order(),
+          box: box,
+          planFor: (t) => plan({
+            PaymentMethod.yape: 3000,
+            PaymentMethod.efectivo: 2000,
+          }, total: t),
+          actorUid: 'cash',
+        ),
+        throwsA(isA<AppFailure>()),
+      );
+      await expectLater(
+        service.charge(
+          order: order(),
+          box: box,
+          planFor: (t) => plan({PaymentMethod.yape: t}, total: t + 1),
+          actorUid: 'cash',
+        ),
+        throwsA(isA<AppFailure>()),
+      );
+      expect(cash.chargeCalls, 0);
+    });
+
+    test(
+      'dos cobros simultáneos del mismo pedido: el segundo se rechaza',
+      () async {
+        final first = service.charge(
+          order: order(),
+          box: box,
+          planFor: (t) => plan({PaymentMethod.yape: t}, total: t),
+          actorUid: 'cash',
+        );
+        final second = service.charge(
+          order: order(),
+          box: box,
+          planFor: (t) => plan({PaymentMethod.yape: t}, total: t),
+          actorUid: 'cash',
+        );
+        await expectLater(second, throwsA(isA<AppFailure>()));
+        await first;
+        expect(cash.chargeCalls, 1);
+      },
+    );
+
+    test('un comprobante inválido se rechaza antes de cobrar', () async {
+      for (final bad in const [
+        ReceiptRequest(
+          type: ReceiptType.factura,
+          document: '20123456780',
+          businessName: 'X SAC',
+          fiscalAddress: 'Av. 123',
+        ),
+        ReceiptRequest(
+          type: ReceiptType.factura,
+          document: '20123456786',
+          businessName: '',
+          fiscalAddress: 'Av. 123',
+        ),
+        ReceiptRequest(
+          type: ReceiptType.factura,
+          document: '20123456786',
+          businessName: 'X SAC',
+          fiscalAddress: '',
+        ),
+        ReceiptRequest(type: ReceiptType.boleta, document: '123'),
+      ]) {
+        await expectLater(
+          service.charge(
+            order: order(),
+            box: box,
+            planFor: (t) => plan({PaymentMethod.yape: t}, total: t),
+            receipt: bad,
+            actorUid: 'cash',
+          ),
+          throwsA(isA<AppFailure>()),
+        );
+      }
+      expect(cash.chargeCalls, 0);
+    });
+
+    test('validación de RUC y DNI', () {
+      expect(PeruIds.isRuc('20123456786'), isTrue);
+      expect(PeruIds.isRuc('10123456781'), isTrue);
+      expect(PeruIds.isRuc('20123456785'), isFalse); // dígito verificador
+      expect(PeruIds.isRuc('30123456786'), isFalse); // prefijo
+      expect(PeruIds.isRuc('2012345678'), isFalse);
+      expect(PeruIds.isDni('12345678'), isTrue);
+      expect(PeruIds.isDni('1234567'), isFalse);
+    });
+
+    test(
+      'el resumen reparte el mixto: 30 Yape + 20 efectivo = 50 sin duplicar',
+      () {
+        final mixed = Payment(
+          orderId: 'm',
+          tableId: '1',
+          boxId: 'c1',
+          total: 5000,
+          method: null,
+          received: 5000,
+          change: 0,
+          byName: 'Caja',
+          breakdown: {PaymentMethod.yape: 3000, PaymentMethod.efectivo: 2000},
+        );
+        final s = CashSummary.from(
+          initial: 10000,
+          payments: [mixed, pay(PaymentMethod.tarjeta, 1000)],
+          movements: const [],
+        );
+        expect(s.byMethod[PaymentMethod.yape], 3000);
+        expect(s.byMethod[PaymentMethod.efectivo], 2000);
+        expect(s.totalSales, 6000);
+        expect(s.cashSales, 2000);
+        expect(s.expectedCash, 12000);
+        expect(s.salesCount, 2);
+        expect(s.mixedCount, 1);
+        expect(s.countByMethod[PaymentMethod.yape], 1);
+      },
+    );
+
+    test('los pagos antiguos (sin desglose) se leen con su método único', () {
+      final p = Payment.fromMap('o1', {
+        'mesaId': '1',
+        'cajaId': 'c1',
+        'total': 5100,
+        'metodo': 'yape',
+        'recibido': 5100,
+        'vuelto': 0,
+      });
+      expect(p.breakdown, {PaymentMethod.yape: 5100});
+      expect(p.isMixed, isFalse);
+      expect(p.receipt, isNull);
+      final m = Payment.fromMap('o2', {
+        'mesaId': '',
+        'cajaId': 'c1',
+        'total': 5000,
+        'metodo': 'mixto',
+        'desglose': {'yape': 3000, 'efectivo': 2000},
+        'recibido': 5000,
+        'vuelto': 0,
+        'comprobante': {
+          'tipo': 'factura',
+          'estado': 'pendienteEmision',
+          'documento': '20123456786',
+          'razonSocial': 'X SAC',
+          'direccionFiscal': 'Av. 1',
+        },
+      });
+      expect(m.isMixed, isTrue);
+      expect(m.receipt!.status, ReceiptStatus.pendienteEmision);
+      expect(m.receipt!.isInvoice, isTrue);
     });
   });
 
@@ -544,6 +834,108 @@ void main() {
       expect(find.text('Cobrar · Mesa 1'), findsOneWidget);
       expect(cash.payments, isEmpty);
       expect(cash.tableOwner['1'], 'o1');
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('pago mixto: muestra lo que falta y cobra con el desglose', (
+      tester,
+    ) async {
+      await pump(tester);
+      await tester.tap(find.widgetWithText(FilledButton, 'Cobrar'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('method-mixto')));
+      await tester.pumpAndSettle();
+      final amounts = find.byType(TextField);
+      await tester.enterText(amounts.at(0), '21');
+      await tester.enterText(amounts.at(1), '20');
+      await tester.pump();
+      expect(find.text('Falta S/ 10.00'), findsWidgets);
+      expect(
+        tester
+            .widget<FilledButton>(
+              find.widgetWithText(FilledButton, 'Confirmar cobro'),
+            )
+            .onPressed,
+        isNull,
+      );
+      await tester.enterText(amounts.at(1), '30');
+      await tester.pump();
+      expect(find.text('Pago completo'), findsOneWidget);
+      await tester.tap(find.text('Confirmar cobro'));
+      await tester.pumpAndSettle();
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
+      await tester.pumpAndSettle();
+      expect(cash.payments['o1']!['desglose'], {
+        PaymentMethod.efectivo: 2100,
+        PaymentMethod.yape: 3000,
+      });
+      expect(cash.payments['o1']!['comprobante'], isNull);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('un importe que excede avisa y no deja cobrar', (tester) async {
+      await pump(tester);
+      await tester.tap(find.widgetWithText(FilledButton, 'Cobrar'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('method-mixto')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).at(0), '40');
+      await tester.enterText(find.byType(TextField).at(1), '20');
+      await tester.pump();
+      expect(find.text('Excede S/ 9.00'), findsWidgets);
+      expect(
+        tester
+            .widget<FilledButton>(
+              find.widgetWithText(FilledButton, 'Confirmar cobro'),
+            )
+            .onPressed,
+        isNull,
+      );
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('factura: valida el RUC y registra la solicitud pendiente', (
+      tester,
+    ) async {
+      await pump(tester);
+      await tester.tap(find.widgetWithText(FilledButton, 'Cobrar'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(ChoiceChip, 'Tarjeta'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('receipt-factura')));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const ValueKey('receipt-ruc')));
+      await tester.enterText(
+        find.byKey(const ValueKey('receipt-ruc')),
+        '20123456785',
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey('receipt-business')),
+        'Empresa SAC',
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey('receipt-address')),
+        'Av. Principal 123',
+      );
+      await tester.tap(find.text('Confirmar cobro'));
+      await tester.pumpAndSettle();
+      expect(cash.chargeCalls, 0); // RUC con dígito verificador incorrecto
+      await tester.enterText(
+        find.byKey(const ValueKey('receipt-ruc')),
+        '20123456786',
+      );
+      await tester.tap(find.text('Confirmar cobro'));
+      await tester.pumpAndSettle();
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
+      await tester.pumpAndSettle();
+      final request = cash.payments['o1']!['comprobante']! as ReceiptRequest;
+      expect(request.type, ReceiptType.factura);
+      expect(request.status, ReceiptStatus.pendienteEmision);
+      expect(request.document, '20123456786');
       await tester.pumpWidget(const SizedBox());
     });
   });

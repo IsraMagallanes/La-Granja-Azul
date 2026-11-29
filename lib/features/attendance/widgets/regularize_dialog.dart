@@ -8,6 +8,7 @@ import 'pickers.dart';
 import '../../../core/widgets/app_dialog.dart';
 import '../../../core/widgets/form_kit.dart';
 import '../../../core/widgets/app_dropdown.dart';
+import '../../../core/l10n/l10n.dart';
 
 class RegularizeInput {
   const RegularizeInput({
@@ -82,7 +83,7 @@ class _RegularizeDialogState extends State<RegularizeDialog> {
   void _submit() {
     if (!_formKey.currentState!.validate()) return;
     if (_member == null || _entrada == null) {
-      setState(() => _error = 'Selecciona el trabajador y la hora de entrada.');
+      setState(() => _error = context.l10n.attendanceSeleccionaElTrabajadorY);
       return;
     }
     Navigator.pop(
@@ -101,7 +102,11 @@ class _RegularizeDialogState extends State<RegularizeDialog> {
   Widget build(BuildContext context) {
     return AppDialog(
       icon: Icons.history_toggle_off,
-      title: Text(_editing ? 'Regularizar marcación' : 'Registrar marcación'),
+      title: Text(
+        _editing
+            ? context.l10n.attendanceRegularizarMarcacion
+            : context.l10n.attendanceRegistrarMarcacion,
+      ),
       content: SizedBox(
         width: 440,
         child: Form(
@@ -114,7 +119,9 @@ class _RegularizeDialogState extends State<RegularizeDialog> {
                 AppDropdown<StaffMember>(
                   initialValue: _member,
                   isExpanded: true,
-                  decoration: const InputDecoration(labelText: 'Trabajador'),
+                  decoration: InputDecoration(
+                    labelText: context.l10n.attendanceTrabajador,
+                  ),
                   items: [
                     for (final m in widget.candidates)
                       DropdownMenuItem(value: m, child: Text(m.nombreCompleto)),
@@ -125,10 +132,10 @@ class _RegularizeDialogState extends State<RegularizeDialog> {
                 ),
                 ListTile(
                   contentPadding: EdgeInsets.zero,
-                  title: const Text('Entrada (hora de Lima)'),
+                  title: Text(context.l10n.attendanceEntradaHoraDeLima),
                   subtitle: Text(
                     _entrada == null
-                        ? 'Sin definir'
+                        ? context.l10n.attendanceSinDefinir
                         : LimaTime.formatDateTime(_entrada!),
                   ),
                   trailing: const Icon(Icons.schedule),
@@ -142,10 +149,10 @@ class _RegularizeDialogState extends State<RegularizeDialog> {
                 ),
                 ListTile(
                   contentPadding: EdgeInsets.zero,
-                  title: const Text('Salida (opcional)'),
+                  title: Text(context.l10n.attendanceSalidaOpcional),
                   subtitle: Text(
                     _salida == null
-                        ? 'Sin salida (jornada abierta)'
+                        ? context.l10n.attendanceSinSalidaJornadaAbierta
                         : LimaTime.formatDateTime(_salida!),
                   ),
                   trailing: _salida == null
@@ -167,17 +174,15 @@ class _RegularizeDialogState extends State<RegularizeDialog> {
                     contentPadding: EdgeInsets.zero,
                     value: _supervised,
                     onChanged: (v) => setState(() => _supervised = v ?? false),
-                    title: const Text('Marcación supervisada'),
-                    subtitle: const Text(
-                      'Para quien no tiene celular: la realiza un responsable presente.',
-                    ),
+                    title: Text(context.l10n.attendanceMarcacionSupervisada),
+                    subtitle: Text(context.l10n.attendanceParaQuienNoTiene),
                   ),
                 TextFormField(
                   controller: _motivo,
                   maxLines: 3,
                   maxLength: 500,
-                  decoration: const InputDecoration(
-                    labelText: 'Motivo (obligatorio)',
+                  decoration: InputDecoration(
+                    labelText: context.l10n.attendanceMotivoObligatorio,
                   ),
                   validator: Validators.motivo,
                 ),
@@ -196,9 +201,9 @@ class _RegularizeDialogState extends State<RegularizeDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text('Cancelar'),
+          child: Text(context.l10n.commonCancel),
         ),
-        FilledButton(onPressed: _submit, child: const Text('Guardar')),
+        FilledButton(onPressed: _submit, child: Text(context.l10n.commonSave)),
       ],
     );
   }

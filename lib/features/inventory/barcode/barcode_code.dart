@@ -1,3 +1,5 @@
+import '../../../core/l10n/current_l10n.dart';
+
 /// Códigos de barras de productos (GTIN): EAN-13, EAN-8 y UPC (A y E).
 ///
 /// El código canónico es el que se guarda y se compara: GTIN-13 (un UPC-A de
@@ -59,9 +61,11 @@ abstract final class BarcodeCode {
 
   /// Mensaje de error para un campo de captura manual; `null` si es válido.
   static String? validate(String? raw) {
-    if ((raw ?? '').trim().isEmpty) return 'Ingresa el código de barras.';
+    if ((raw ?? '').trim().isEmpty) {
+      return currentL10n.msgInventoryIngresaElCodigoDe;
+    }
     return normalize(raw) == null
-        ? 'Código no válido: usa un EAN-13, EAN-8 o UPC correcto.'
+        ? currentL10n.msgInventoryCodigoNoValidoUsa
         : null;
   }
 }

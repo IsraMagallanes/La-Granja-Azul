@@ -1,7 +1,9 @@
 import '../../../core/error/app_failure.dart';
+import '../../inventory/barcode/barcode_code.dart';
 import '../../users/models/app_user.dart';
 import '../models/utensil_models.dart';
 import '../repositories/utensil_repository.dart';
+import '../../../core/l10n/current_l10n.dart';
 
 abstract final class UtensilValidation {
   static const maxQuantity = 1000000;
@@ -10,7 +12,9 @@ abstract final class UtensilValidation {
 
   static String? name(String? v) {
     final t = (v ?? '').trim();
-    return t.length < 2 || t.length > 60 ? 'Entre 2 y 60 caracteres.' : null;
+    return t.length < 2 || t.length > 60
+        ? currentL10n.msgUtensilEntre2Y60
+        : null;
   }
 
   /// Entero positivo (los utensilios se cuentan por unidades).
@@ -21,15 +25,23 @@ abstract final class UtensilValidation {
     return n >= 1 && n <= maxQuantity ? n : null;
   }
 
-  static String? quantityError(String? text) =>
-      quantity(text) == null ? 'Número entero entre 1 y $maxQuantity.' : null;
+  static String? quantityError(String? text) => quantity(text) == null
+      ? currentL10n.msgUtensilNumeroEnteroEntre1(maxQuantity)
+      : null;
+
+  /// Código de barras opcional: vacío es válido; si se escribe debe ser un
+  /// GTIN-13, EAN-8 o UPC válido (el mismo formato que los insumos).
+  static String? barcode(String? v) =>
+      (v ?? '').trim().isEmpty ? null : BarcodeCode.validate(v);
 
   static String? reason(String? v) =>
       (v ?? '').trim().length < 3 || (v ?? '').trim().length > 120
-      ? 'Motivo de 3 a 120 caracteres.'
+      ? currentL10n.msgInventoryMotivoDe3A
       : null;
 }
 
+/// Reglas de los utensilios: alta, edición y registro de movimientos y
+/// asignaciones a meseros. Delega en [UtensilRepository].
 class UtensilService {
   const UtensilService(this.repository);
   final UtensilRepository repository;
@@ -48,17 +60,22 @@ class UtensilService {
     required int minStock,
     required bool active,
     int? newUnitCost,
+    String? barcode,
   }) async {
-    if (!_isAdmin(actor)) _fail('Solo la administración gestiona el catálogo.');
+    if (!_isAdmin(actor)) {
+      _fail(currentL10n.msgUtensilSoloLaAdministracionGestiona);
+    }
     final error = UtensilValidation.name(name);
-    if (error != null) _fail('Nombre: $error');
+    if (error != null) _fail(currentL10n.msgInventoryNombre(error));
     if (minStock < 0 || minStock > UtensilValidation.maxQuantity) {
-      _fail('El stock mínimo no es válido.');
+      _fail(currentL10n.msgInventoryElStockMinimoNo);
     }
     if (newUnitCost != null &&
         (newUnitCost < 0 || newUnitCost > UtensilValidation.maxCost)) {
-      _fail('El costo no es válido.');
+      _fail(currentL10n.msgInventoryElCostoNoEs);
     }
+    final codeError = UtensilValidation.barcode(barcode);
+    if (codeError != null) _fail(codeError);
     return repository.saveUtensil(
       actor,
       id: current?.id,
@@ -66,7 +83,25 @@ class UtensilService {
       minStock: minStock,
       active: current == null ? true : active,
       newUnitCost: newUnitCost,
+      // Se guarda el código canónico: un UPC-A y su EAN-13 son el mismo producto.
+      barcode: BarcodeCode.normalize(barcode),
     );
+  }
+
+  /// Utensilio que tiene [code] (leído o escrito), o null. Compara contra el
+  /// catálogo en memoria y, si no está, contra el índice de Firestore.
+  Future<Utensil?> findByBarcode(String code, List<Utensil> catalog) async {
+    final canonical = BarcodeCode.normalize(code);
+    if (canonical == null) return null;
+    for (final u in catalog) {
+      if (u.barcode == canonical) return u;
+    }
+    final id = await repository.utensilIdForBarcode(canonical);
+    if (id == null) return null;
+    for (final u in catalog) {
+      if (u.id == id) return u;
+    }
+    return null;
   }
 
   /// Registra un movimiento. Mesero: entregas, devoluciones, pérdidas, daños y
@@ -82,30 +117,34 @@ class UtensilService {
     bool increase = true,
   }) async {
     if (kind.adminOnly && !_isAdmin(actor)) {
-      _fail('Solo la administración registra altas y ajustes.');
+      _fail(currentL10n.msgUtensilSoloLaAdministracionRegistra);
     }
-    if (!utensil.active) _fail('El utensilio está desactivado.');
+    if (!utensil.active) {
+      _fail(currentL10n.msgUtensilElUtensilioEstaDesactivado);
+    }
     if (quantity < 1 || quantity > UtensilValidation.maxQuantity) {
-      _fail('La cantidad no es válida.');
+      _fail(currentL10n.msgInventoryLaCantidadNoEs);
     }
-    if (kind.toWaiter && waiter == null) _fail('Elige al mesero.');
+    if (kind.toWaiter && waiter == null) {
+      _fail(currentL10n.msgUtensilEligeAlMesero);
+    }
     if (!kind.toWaiter && waiter != null) {
-      _fail('Este movimiento no se asigna a un mesero.');
+      _fail(currentL10n.msgUtensilEsteMovimientoNoSe);
     }
     if (kind.needsReason) {
       final error = UtensilValidation.reason(reason);
       if (error != null) _fail(error);
     } else if (reason.trim().length > 120) {
-      _fail('Motivo de 120 caracteres como máximo.');
+      _fail(currentL10n.msgUtensilMotivoDe120Caracteres);
     }
     final sign = kind == UtensilKind.ajuste && !increase ? -1 : 1;
     if (kind == UtensilKind.entrega && quantity > utensil.available) {
-      _fail('Solo hay ${utensil.available} disponibles.');
+      _fail(currentL10n.msgUtensilSoloHayDisponibles(utensil.available));
     }
     if (kind == UtensilKind.ajuste &&
         sign < 0 &&
         quantity > utensil.available) {
-      _fail('Solo hay ${utensil.available} disponibles.');
+      _fail(currentL10n.msgUtensilSoloHayDisponibles(utensil.available));
     }
     return repository.registerMovement(
       actor,

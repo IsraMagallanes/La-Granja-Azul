@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+
+import '../../../core/format/money.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/error/error_mapper.dart';
@@ -12,6 +15,7 @@ import '../models/dish.dart';
 import '../widgets/dish_image.dart';
 import '../widgets/menu_async_view.dart';
 import '../widgets/menu_editor.dart';
+import '../../../core/l10n/l10n.dart';
 
 class MenuAdminScreen extends ConsumerWidget {
   const MenuAdminScreen({super.key});
@@ -47,22 +51,22 @@ class MenuAdminScreen extends ConsumerWidget {
         !ref
             .watch(permissionServiceProvider)
             .can(session.user.role, Permission.manageMenu)) {
-      return const Center(
-        child: Text('No tienes permisos para administrar la carta.'),
+      return Center(
+        child: Text(context.l10n.menuNoTienesPermisosParaAdministrar),
       );
     }
     return MenuAsyncView(
       builder: (catalog) => PageBody(
         child: ListView(
           children: [
-            const SectionHeader(title: 'Administración de la carta'),
+            SectionHeader(title: context.l10n.menuAdministracionDeLaCarta),
             Wrap(
               spacing: 12,
               children: [
                 FilledButton.icon(
                   onPressed: () => _edit(context, const MenuEditor.category()),
                   icon: const Icon(Icons.add),
-                  label: const Text('Nueva categoría'),
+                  label: Text(context.l10n.menuNuevaCategoria),
                 ),
                 FilledButton.icon(
                   onPressed: catalog.categories.any((c) => c.active)
@@ -72,23 +76,26 @@ class MenuAdminScreen extends ConsumerWidget {
                         )
                       : null,
                   icon: const Icon(Icons.add),
-                  label: const Text('Nuevo plato'),
+                  label: Text(context.l10n.menuNuevoPlato),
                 ),
               ],
             ),
             const SizedBox(height: 24),
-            Text('Categorías', style: Theme.of(context).textTheme.titleLarge),
+            Text(
+              context.l10n.menuCategorias,
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
             if (catalog.categories.isEmpty)
-              const Text('Crea una categoría antes de agregar platos.'),
+              Text(context.l10n.menuCreaUnaCategoriaAntes),
             for (final category in catalog.categories)
               Card(
                 child: ListTile(
                   title: Text(category.name),
                   subtitle: Text(
-                    '${category.active ? 'Activa' : 'Inactiva'} · ${catalog.dishesFor(category.id).length} platos',
+                    '${category.active ? context.l10n.menuActiva : context.l10n.menuInactiva} · ${catalog.dishesFor(category.id).length} platos',
                   ),
                   trailing: IconButton(
-                    tooltip: 'Editar categoría',
+                    tooltip: context.l10n.menuEditarCategoria,
                     icon: const Icon(Icons.edit),
                     onPressed: () =>
                         _edit(context, MenuEditor.category(category: category)),
@@ -96,9 +103,11 @@ class MenuAdminScreen extends ConsumerWidget {
                 ),
               ),
             const SizedBox(height: 24),
-            Text('Platos', style: Theme.of(context).textTheme.titleLarge),
-            if (catalog.dishes.isEmpty)
-              const Text('Aún no hay platos registrados.'),
+            Text(
+              context.l10n.menuPlatos,
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+            if (catalog.dishes.isEmpty) Text(context.l10n.menuAunNoHayPlatos),
             for (final dish in catalog.dishes)
               Card(
                 clipBehavior: Clip.antiAlias,
@@ -113,7 +122,7 @@ class MenuAdminScreen extends ConsumerWidget {
                   ),
                   title: Text(dish.name),
                   subtitle: Text(
-                    'S/ ${dish.price.toStringAsFixed(2)} · ${dish.available ? 'Disponible' : 'No disponible'}',
+                    '${context.moneyValue(dish.price)} · ${dish.available ? context.l10n.menuDisponible : context.l10n.menuNoDisponible}',
                   ),
                   trailing: Row(
                     mainAxisSize: MainAxisSize.min,
@@ -123,7 +132,7 @@ class MenuAdminScreen extends ConsumerWidget {
                         onChanged: (v) => _setAvailable(context, ref, dish, v),
                       ),
                       IconButton(
-                        tooltip: 'Editar plato',
+                        tooltip: context.l10n.menuEditarPlato,
                         icon: const Icon(Icons.edit),
                         onPressed: () => _edit(
                           context,

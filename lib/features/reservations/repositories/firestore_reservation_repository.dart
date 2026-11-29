@@ -4,6 +4,7 @@ import '../../../core/config/firestore_paths.dart';
 import '../../../core/error/app_failure.dart';
 import '../models/reservation.dart';
 import 'reservation_repository.dart';
+import '../../../core/l10n/current_l10n.dart';
 
 class FirestoreReservationRepository implements ReservationRepository {
   FirestoreReservationRepository(this._db);
@@ -71,16 +72,14 @@ class FirestoreReservationRepository implements ReservationRepository {
     return _db.runTransaction((tx) async {
       final r = (await tx.get(reservation)).data();
       if (r == null || r['estado'] != 'confirmada') {
-        throw const AppFailure(
-          'La reservación ya no está confirmada; no se abrió ningún pedido.',
-        );
+        throw AppFailure(currentL10n.msgReservationLaReservacionYaNo);
       }
       final tableId = r['mesaId'] as String;
       final table = (await tx.get(
         _db.collection(FirestorePaths.mesas).doc(tableId),
       )).data();
       if (table == null || table['activo'] != true) {
-        throw const AppFailure('La mesa no está activa.');
+        throw AppFailure(currentL10n.msgOrderLaMesaNoEsta);
       }
       if (table['unidaA'] != null) {
         throw AppFailure(
@@ -89,15 +88,13 @@ class FirestoreReservationRepository implements ReservationRepository {
         );
       }
       if (table['pedidoActivo'] != null) {
-        throw AppFailure(
-          'La mesa $tableId está ocupada. La reservación sigue confirmada.',
-        );
+        throw AppFailure(currentL10n.msgReservationLaMesaEstaOcupada(tableId));
       }
       final waiter = (await tx.get(
         _db.collection(FirestorePaths.usuarios).doc(waiterUid),
       )).data();
       if (waiter == null) {
-        throw const AppFailure('No se encontró el perfil responsable.');
+        throw AppFailure(currentL10n.msgOrderNoSeEncontroEl);
       }
       tx.set(order, {
         'tipo': 'mesa',

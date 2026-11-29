@@ -13,6 +13,7 @@ import '../../staff/services/staff_list_query.dart';
 import '../../staff/widgets/created_staff_dialog.dart';
 import '../../staff/widgets/staff_detail_sheet.dart';
 import '../../staff/widgets/staff_form_dialog.dart';
+import '../../../core/l10n/l10n.dart';
 
 /// Gestión de personal: lista con búsqueda, filtros y paginación de 20. Los
 /// datos personales se muestran enmascarados; el detalle los revela solo a
@@ -32,7 +33,7 @@ class UsersScreen extends ConsumerWidget {
     return Scaffold(
       floatingActionButton: FloatingActionButton.extended(
         icon: const Icon(Icons.person_add),
-        label: const Text('Nuevo trabajador'),
+        label: Text(context.l10n.userNuevoTrabajador),
         onPressed: () => _create(context, ref, roles.toList()),
       ),
       body: staff.when(
@@ -48,7 +49,7 @@ class UsersScreen extends ConsumerWidget {
               _Filters(query: query),
               Expanded(
                 child: pageItems.isEmpty
-                    ? const Center(child: Text('Sin resultados.'))
+                    ? Center(child: Text(context.l10n.userSinResultados))
                     : ListView.separated(
                         padding: const EdgeInsets.only(bottom: 88),
                         itemCount: pageItems.length,
@@ -88,7 +89,7 @@ class UsersScreen extends ConsumerWidget {
     try {
       final result = await runWithProgress(
         context,
-        message: 'Registrando trabajador y solicitando los correos a Firebase…',
+        message: context.l10n.userRegistrandoTrabajadorYSolicitando,
         task: () => ref.read(staffServiceProvider).create(session.user, draft),
       );
       if (!context.mounted) return;
@@ -124,20 +125,20 @@ class _Filters extends ConsumerWidget {
           SizedBox(
             width: 280,
             child: TextField(
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 prefixIcon: Icon(Icons.search),
-                hintText: 'Buscar por nombre, documento o correo',
+                hintText: context.l10n.userBuscarPorNombreDocumentoO,
               ),
               onChanged: (v) => update((q) => q.copyWith(text: v, page: 0)),
             ),
           ),
           DropdownButton<UserRole?>(
             value: query.role,
-            hint: const Text('Rol'),
+            hint: Text(context.l10n.staffRol),
             items: [
-              const DropdownMenuItem(
+              DropdownMenuItem(
                 value: null,
-                child: Text('Todos los roles'),
+                child: Text(context.l10n.userTodosLosRoles),
               ),
               for (final r in UserRole.values)
                 DropdownMenuItem(value: r, child: Text(r.label)),
@@ -146,11 +147,11 @@ class _Filters extends ConsumerWidget {
           ),
           DropdownButton<StaffStatus?>(
             value: query.status,
-            hint: const Text('Estado'),
+            hint: Text(context.l10n.adminEstado),
             items: [
-              const DropdownMenuItem(
+              DropdownMenuItem(
                 value: null,
-                child: Text('Todos los estados'),
+                child: Text(context.l10n.userTodosLosEstados),
               ),
               for (final s in StaffStatus.values)
                 DropdownMenuItem(value: s, child: Text(s.label)),
@@ -184,14 +185,14 @@ class _StaffTile extends StatelessWidget {
       title: Text(member.nombreCompleto),
       subtitle: Text(
         member.incompleto
-            ? '${member.role.label} · Ficha incompleta'
+            ? context.l10n.userIncompleteRecord(member.role.label)
             : '${member.role.label} · ${member.documentType.label} '
                   '${member.documentoEnmascarado} · ${member.celularEnmascarado}',
       ),
       trailing: Chip(
         label: Text(
           member.pendienteActivacion
-              ? 'Pendiente de activación'
+              ? context.l10n.staffPendienteDeActivacion
               : member.estado.label,
         ),
       ),
@@ -220,13 +221,13 @@ class _Pager extends StatelessWidget {
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           IconButton(
-            tooltip: 'Anterior',
+            tooltip: context.l10n.inventoryAnterior,
             onPressed: page > 0 ? () => onPage(page - 1) : null,
             icon: const Icon(Icons.chevron_left),
           ),
-          Text('Página ${page + 1} de $pages · $total trabajadores'),
+          Text(context.l10n.userPaginaDeTrabajadores(page + 1, pages, total)),
           IconButton(
-            tooltip: 'Siguiente',
+            tooltip: context.l10n.inventorySiguiente,
             onPressed: page < pages - 1 ? () => onPage(page + 1) : null,
             icon: const Icon(Icons.chevron_right),
           ),

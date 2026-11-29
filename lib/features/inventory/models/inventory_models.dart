@@ -1,4 +1,7 @@
+import 'package:intl/intl.dart';
+
 import '../../users/models/app_user.dart';
+import '../../../core/l10n/current_l10n.dart';
 
 /// Cantidades en milésimas de la unidad (1.5 kg = 1500), siempre enteras; los
 /// costos son centavos de sol por unidad entera (S/ 12.00 el kg = 1200).
@@ -16,12 +19,13 @@ abstract final class Qty {
 
   static String? validate(String? text, {bool allowZero = false}) {
     final value = parse(text);
-    if (value == null) return 'Cantidad válida, p. ej. 1.5.';
-    if (!allowZero && value == 0) return 'Debe ser mayor que cero.';
+    if (value == null) return currentL10n.msgInventoryCantidadValidaPEj;
+    if (!allowZero && value == 0) return currentL10n.msgCashierDebeSerMayorQue;
     return null;
   }
 
-  /// 1500 → «1.5»; 2000 → «2».
+  /// 1500 → «1.5» (o «1,5» en la zona euro); 2000 → «2». Solo presentación:
+  /// `parse` acepta ambos separadores y el valor guardado son milésimas enteras.
   static String format(int milli) {
     final sign = milli < 0 ? '-' : '';
     final v = milli.abs();
@@ -30,7 +34,15 @@ abstract final class Qty {
         .toString()
         .padLeft(3, '0')
         .replaceFirst(RegExp(r'0+$'), '');
-    return '$sign$whole${frac.isEmpty ? '' : '.$frac'}';
+    return '$sign$whole${frac.isEmpty ? '' : '$_decimalSeparator$frac'}';
+  }
+
+  static String get _decimalSeparator {
+    try {
+      return NumberFormat(null, currentNumberLocale).symbols.DECIMAL_SEP;
+    } on ArgumentError {
+      return '.';
+    }
   }
 
   /// Costo en centavos de [milli] de un insumo que cuesta [unitCostCents] por
@@ -40,14 +52,20 @@ abstract final class Qty {
 }
 
 enum SupplyUnit {
-  kg('kg'),
-  g('g'),
-  l('l'),
-  ml('ml'),
-  und('und');
+  kg,
+  g,
+  l,
+  ml,
+  und;
 
-  const SupplyUnit(this.label);
-  final String label;
+  /// Etiqueta en el idioma activo.
+  String get label => switch (this) {
+    kg => currentL10n.enumSupplyUnitKg,
+    g => currentL10n.enumSupplyUnitG,
+    l => currentL10n.enumSupplyUnitL,
+    ml => currentL10n.enumSupplyUnitMl,
+    und => currentL10n.enumSupplyUnitUnd,
+  };
 }
 
 class Supply {
@@ -110,17 +128,26 @@ class SupplyBarcodeData {
 }
 
 enum MovementKind {
-  entrada('Entrada', 1),
-  salida('Salida', -1),
-  merma('Merma', -1),
-  ajuste('Ajuste', 0),
-  compra('Compra', 1),
+  entrada(1),
+  salida(-1),
+  merma(-1),
+  ajuste(0),
+  compra(1),
 
   /// Descuento automático al marcar «Listo» un pedido (Fase 8B).
-  consumo('Consumo', -1);
+  consumo(-1);
 
-  const MovementKind(this.label, this.sign);
-  final String label;
+  const MovementKind(this.sign);
+
+  /// Etiqueta en el idioma activo.
+  String get label => switch (this) {
+    entrada => currentL10n.enumMovementKindEntrada,
+    salida => currentL10n.enumMovementKindSalida,
+    merma => currentL10n.enumMovementKindMerma,
+    ajuste => currentL10n.enumMovementKindAjuste,
+    compra => currentL10n.enumMovementKindCompra,
+    consumo => currentL10n.enumMovementKindConsumo,
+  };
 
   /// 1 suma, -1 resta, 0 = el signo lo elige quien ajusta.
   final int sign;
@@ -230,12 +257,16 @@ class PurchaseLine {
 }
 
 enum PurchaseStatus {
-  pendiente('Pendiente'),
-  recibida('Recibida'),
-  cancelada('Cancelada');
+  pendiente,
+  recibida,
+  cancelada;
 
-  const PurchaseStatus(this.label);
-  final String label;
+  /// Etiqueta en el idioma activo.
+  String get label => switch (this) {
+    pendiente => currentL10n.enumPurchaseStatusPendiente,
+    recibida => currentL10n.enumPurchaseStatusRecibida,
+    cancelada => currentL10n.enumPurchaseStatusCancelada,
+  };
 }
 
 class Purchase {
@@ -306,8 +337,9 @@ class RecipeIngredient {
     final id = raw['insumoId'];
     final name = raw['nombre'];
     final qty = raw['cantidad'];
-    if (id is! String || name is! String || qty is! int || qty <= 0)
+    if (id is! String || name is! String || qty is! int || qty <= 0) {
       return null;
+    }
     return RecipeIngredient(supplyId: id, name: name, qty: qty);
   }
 

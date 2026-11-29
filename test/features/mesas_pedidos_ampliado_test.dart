@@ -5,6 +5,9 @@ import 'package:granja_azul/core/error/app_failure.dart';
 import 'package:granja_azul/features/auth/controllers/auth_providers.dart';
 import 'package:granja_azul/features/auth/models/session_state.dart';
 import 'package:granja_azul/features/kitchen/services/kitchen_policy.dart';
+import 'package:granja_azul/features/menu/controllers/menu_providers.dart';
+import 'package:granja_azul/features/menu/models/dish.dart';
+import 'package:granja_azul/features/menu/models/menu_category.dart';
 import 'package:granja_azul/features/orders/controllers/order_providers.dart';
 import 'package:granja_azul/features/orders/models/order_item.dart';
 import 'package:granja_azul/features/orders/models/restaurant_order.dart';
@@ -67,6 +70,23 @@ Widget _app(
     if (orders != null) orderRepositoryProvider.overrideWithValue(orders),
     if (tables != null) tableRepositoryProvider.overrideWithValue(tables),
     sessionProvider.overrideWith((ref) => Stream.value(Authenticated(user))),
+    menuCatalogProvider.overrideWith(
+      (ref) => Stream.value(
+        const MenuCatalog(
+          [MenuCategory(id: 'c', name: 'Platos')],
+          [
+            Dish(
+              id: 'd1',
+              name: 'Ceviche',
+              description: '',
+              categoryId: 'c',
+              price: 25,
+              imageUrl: '',
+            ),
+          ],
+        ),
+      ),
+    ),
   ],
   child: MaterialApp(home: Scaffold(body: home)),
 );
@@ -231,6 +251,25 @@ void main() {
         await service.openTakeaway(OrderKind.paraLlevar, 'c1'),
         'takeaway',
       );
+      expect(
+        await service.openWithFirstItem(
+          OrderKind.sinMesa,
+          'c1',
+          'd1',
+          2,
+          ' sin ají ',
+        ),
+        'takeaway',
+      );
+      expect(repo.createdWithItem, [OrderKind.sinMesa]);
+      expect(repo.savedQuantity, 2);
+      expect(repo.savedNotes, 'sin ají');
+      expect(
+        () =>
+            service.openWithFirstItem(OrderKind.paraLlevar, 'c1', 'd1', 0, ''),
+        throwsA(isA<AppFailure>()),
+      );
+      expect(repo.createdWithItem, [OrderKind.sinMesa]);
       expect(repo.openedTakeaway, OrderKind.paraLlevar);
       expect(repo.takeawayUser, 'c1');
       expect(repo.openedTable, isNull);
@@ -617,11 +656,107 @@ void main() {
         expect(find.text('Para llevar'), findsNWidgets(2)); // botón y pedido
         await tester.tap(find.byKey(const ValueKey('new-paraLlevar')));
         await tester.pumpAndSettle();
-        expect(orders.openedTakeaway, OrderKind.paraLlevar);
-        expect(orders.takeawayUser, 'c1');
+        // Solo se abre el formulario: no se ha creado ningún pedido.
+        expect(find.text('Añadir plato'), findsOneWidget);
+        expect(orders.openedTakeaway, isNull);
+        expect(orders.createdWithItem, isEmpty);
         expect(orders.openedTable, isNull);
       },
     );
+
+    for (final kind in [OrderKind.sinMesa, OrderKind.paraLlevar]) {
+      testWidgets(
+        '«${kind.label}»: cancelar el formulario no crea ningún pedido',
+        (tester) async {
+          await tester.pumpWidget(
+            _app(
+              const OrdersScreen(),
+              user: _user('c1', UserRole.cajero),
+              orders: orders,
+            ),
+          );
+          await tester.pumpAndSettle();
+          await tester.tap(find.byKey(ValueKey('new-${kind.name}')));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Cancelar'));
+          await tester.pumpAndSettle();
+          expect(orders.openedTakeaway, isNull);
+          expect(orders.createdWithItem, isEmpty);
+          expect(find.text('Detalle del pedido'), findsNothing);
+        },
+      );
+
+      testWidgets('«${kind.label}»: el pedido nace con el primer plato', (
+        tester,
+      ) async {
+        await tester.pumpWidget(
+          _app(
+            const OrdersScreen(),
+            user: _user('c1', UserRole.cajero),
+            orders: orders,
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(ValueKey('new-${kind.name}')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byType(DropdownButtonFormField<String>));
+        await tester.pumpAndSettle();
+        await tester.tap(find.textContaining('Ceviche').last);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Guardar'));
+        await tester.pumpAndSettle();
+        expect(orders.createdWithItem, [kind]);
+        expect(orders.takeawayUser, 'c1');
+        expect(orders.savedQuantity, 1);
+        expect(find.text('Detalle del pedido'), findsOneWidget);
+      });
+    }
+
+    testWidgets('un error al guardar el primer plato no abre ni crea nada', (
+      tester,
+    ) async {
+      orders.failFirstItem = const AppFailure(
+        'El plato ya no está disponible.',
+      );
+      await tester.pumpWidget(
+        _app(
+          const OrdersScreen(),
+          user: _user('c1', UserRole.cajero),
+          orders: orders,
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('new-sinMesa')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(DropdownButtonFormField<String>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.textContaining('Ceviche').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Guardar'));
+      await tester.pumpAndSettle();
+      expect(orders.createdWithItem, isEmpty);
+      expect(find.text('El plato ya no está disponible.'), findsOneWidget);
+      expect(find.text('Detalle del pedido'), findsNothing);
+    });
+
+    testWidgets('un pedido sin mesa vacío residual no aparece en el listado', (
+      tester,
+    ) async {
+      orders.orders.add([
+        _order(kind: OrderKind.sinMesa, id: 'e', count: 0),
+        _order(kind: OrderKind.paraLlevar, id: 't', waiter: 'c1'),
+      ]);
+      await tester.pumpWidget(
+        _app(
+          const OrdersScreen(),
+          user: _user('c1', UserRole.cajero),
+          orders: orders,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('0 productos'), findsNothing);
+      expect(find.textContaining('1 productos'), findsOneWidget);
+    });
 
     testWidgets('el detalle de un pedido para llevar no menciona mesa', (
       tester,

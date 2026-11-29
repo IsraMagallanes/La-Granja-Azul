@@ -3,6 +3,7 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 
 import '../../../core/theme/app_colors.dart';
 import 'barcode_code.dart';
+import '../../../core/l10n/l10n.dart';
 
 /// Lee un código de barras (EAN-13, EAN-8 o UPC) con la cámara, sin conexión
 /// (la lectura es local), o permite escribirlo. Devuelve el código canónico
@@ -55,7 +56,7 @@ class _BarcodeScanPageState extends State<BarcodeScanPage> {
       if (code != null) return _accept(code);
       if (raw != null && raw != _lastRejected) {
         _lastRejected = raw;
-        setState(() => _message = 'Código no válido, intenta de nuevo.');
+        setState(() => _message = context.l10n.barcodeInvalidRetry);
       }
     }
   }
@@ -68,10 +69,10 @@ class _BarcodeScanPageState extends State<BarcodeScanPage> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      title: const Text('Escanear código de barras'),
+      title: Text(context.l10n.inventoryEscanearCodigoDeBarras),
       leading: IconButton(
         key: const ValueKey('scan-cancel'),
-        tooltip: 'Cancelar',
+        tooltip: context.l10n.commonCancel,
         icon: const Icon(Icons.close),
         onPressed: () => Navigator.of(context).pop(),
       ),
@@ -89,8 +90,7 @@ class _BarcodeScanPageState extends State<BarcodeScanPage> {
                   child: Padding(
                     padding: const EdgeInsets.all(24),
                     child: Text(
-                      'No se pudo usar la cámara (${error.errorCode.name}). '
-                      'Escribe el código abajo.',
+                      context.l10n.inventoryNoSePudoUsar(error.errorCode.name),
                       textAlign: TextAlign.center,
                     ),
                   ),
@@ -134,9 +134,9 @@ class _BarcodeScanPageState extends State<BarcodeScanPage> {
                         key: const ValueKey('manual-code'),
                         controller: _manual,
                         keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(
-                          labelText: 'O escribe el código',
-                          hintText: 'EAN-13, EAN-8 o UPC',
+                        decoration: InputDecoration(
+                          labelText: context.l10n.inventoryOEscribeElCodigo,
+                          hintText: context.l10n.inventoryEan13Ean8OUpc,
                         ),
                         validator: BarcodeCode.validate,
                         onFieldSubmitted: (_) => _submitManual(),
@@ -148,7 +148,7 @@ class _BarcodeScanPageState extends State<BarcodeScanPage> {
                       child: FilledButton(
                         key: const ValueKey('manual-code-ok'),
                         onPressed: _submitManual,
-                        child: const Text('Usar'),
+                        child: Text(context.l10n.barcodeUse),
                       ),
                     ),
                   ],

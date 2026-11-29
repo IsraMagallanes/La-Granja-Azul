@@ -9,10 +9,12 @@ import '../../../core/widgets/app_dropdown.dart';
 import '../../../core/widgets/form_kit.dart';
 import '../../menu/services/dish_photo_compressor.dart';
 import '../barcode/product_lookup.dart';
+import '../controllers/inventory_actions.dart';
 import '../controllers/inventory_providers.dart';
 import '../models/inventory_models.dart';
 import '../services/inventory_service.dart';
 import 'inventory_dialogs.dart' show ActionDialog, showActionDialog;
+import '../../../core/l10n/l10n.dart';
 
 /// Alta o edición de un insumo. En edición no cambia la unidad ni el stock.
 /// Al crear se puede registrar a mano o leyendo el código de barras: el nombre
@@ -143,9 +145,7 @@ class _SupplyDialogState extends ConsumerState<SupplyDialog> {
     if (url == null) {
       setState(() {
         _looking = false;
-        _notice =
-            'El producto no tiene imagen. Puedes tomar una foto o '
-            'guardarlo sin ella.';
+        _notice = context.l10n.inventoryElProductoNoTiene;
       });
       return;
     }
@@ -158,9 +158,7 @@ class _SupplyDialogState extends ConsumerState<SupplyDialog> {
         _imageSource = product.source.value;
         _photoChanged = true;
       } else {
-        _notice =
-            'La imagen encontrada no está disponible. Puedes tomar una '
-            'foto o guardarlo sin ella.';
+        _notice = context.l10n.inventoryLaImagenEncontradaNo;
       }
     });
   }
@@ -195,9 +193,7 @@ class _SupplyDialogState extends ConsumerState<SupplyDialog> {
       if (mounted) setState(() => _notice = e.message);
     } catch (_) {
       if (mounted) {
-        setState(
-          () => _notice = 'No se pudo obtener la foto. Inténtalo de nuevo.',
-        );
+        setState(() => _notice = context.l10n.inventoryNoSePudoObtener);
       }
     }
   }
@@ -209,14 +205,14 @@ class _SupplyDialogState extends ConsumerState<SupplyDialog> {
   });
 
   Future<void> _save() async {
-    final service = ref.read(inventoryServiceProvider);
+    final actions = ref.read(inventoryActionsProvider);
     final min = Qty.parse(_min.text)!;
     final supply = widget.supply;
     if (supply == null) {
       final code = _code;
       final fromService =
           _suggestion != null && _name.text.trim() == _suggestedName;
-      await service.createSupply(
+      await actions.createSupply(
         _name.text,
         _unit,
         min,
@@ -230,21 +226,14 @@ class _SupplyDialogState extends ConsumerState<SupplyDialog> {
         photo: _photo,
       );
     } else {
-      await service.editSupply(
+      await actions.editSupply(
         supply,
         name: _name.text,
         minStock: min,
         active: _active,
+        photoChanged: _photoChanged,
+        photo: _photo,
       );
-      if (_photoChanged) {
-        final repo = ref.read(inventoryRepositoryProvider);
-        if (_photo == null) {
-          await repo.removeSupplyPhoto(supply.id);
-        } else {
-          await repo.saveSupplyPhoto(supply.id, _photo!);
-        }
-        ref.invalidate(supplyPhotoProvider(supply.id));
-      }
     }
   }
 
@@ -273,14 +262,11 @@ class _SupplyDialogState extends ConsumerState<SupplyDialog> {
               key: const ValueKey('scan-barcode'),
               onPressed: _looking ? null : _scan,
               icon: const Icon(Icons.qr_code_scanner),
-              label: const Text('Escanear código de barras'),
+              label: Text(context.l10n.inventoryEscanearCodigoDeBarras),
             ),
           ),
           const SizedBox(height: 6),
-          Text(
-            'O registra el insumo manualmente con el formulario de abajo.',
-            style: muted,
-          ),
+          Text(context.l10n.inventoryORegistraElInsumo, style: muted),
           if (_code != null) ...[
             const SizedBox(height: 8),
             Wrap(
@@ -299,7 +285,7 @@ class _SupplyDialogState extends ConsumerState<SupplyDialog> {
                     height: 18,
                     child: CircularProgressIndicator(strokeWidth: 2),
                   ),
-                  Text('Buscando producto…', style: muted),
+                  Text(context.l10n.inventoryBuscandoProducto, style: muted),
                 ],
               ],
             ),
@@ -338,15 +324,17 @@ class _SupplyDialogState extends ConsumerState<SupplyDialog> {
                 children: [
                   Expanded(
                     child: Text(
-                      'Este código ya está registrado: ${_duplicate!.name} '
-                      '(${_duplicate!.stockLabel}).',
+                      context.l10n.inventoryEsteCodigoYaEsta(
+                        _duplicate!.name,
+                        _duplicate!.stockLabel,
+                      ),
                       style: TextStyle(color: AppColors.warnFg),
                     ),
                   ),
                   TextButton(
                     key: const ValueKey('open-duplicate'),
                     onPressed: _openDuplicate,
-                    child: const Text('Abrir'),
+                    child: Text(context.l10n.inventoryAbrir),
                   ),
                 ],
               ),
@@ -359,7 +347,10 @@ class _SupplyDialogState extends ConsumerState<SupplyDialog> {
   Widget _photoSection(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      Text('Foto (opcional)', style: Theme.of(context).textTheme.labelLarge),
+      Text(
+        context.l10n.inventoryFotoOpcional,
+        style: Theme.of(context).textTheme.labelLarge,
+      ),
       const SizedBox(height: 8),
       Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -396,19 +387,19 @@ class _SupplyDialogState extends ConsumerState<SupplyDialog> {
                   key: const ValueKey('photo-camera'),
                   onPressed: () => _pickPhoto(camera: true),
                   icon: const Icon(Icons.photo_camera_outlined, size: 18),
-                  label: const Text('Cámara'),
+                  label: Text(context.l10n.inventoryCamara),
                 ),
                 OutlinedButton.icon(
                   key: const ValueKey('photo-gallery'),
                   onPressed: () => _pickPhoto(camera: false),
                   icon: const Icon(Icons.photo_library_outlined, size: 18),
-                  label: const Text('Galería'),
+                  label: Text(context.l10n.inventoryGaleria),
                 ),
                 if (_photo != null)
                   TextButton(
                     key: const ValueKey('photo-remove'),
                     onPressed: _removePhoto,
-                    child: const Text('Quitar'),
+                    child: Text(context.l10n.inventoryQuitar),
                   ),
               ],
             ),
@@ -420,7 +411,9 @@ class _SupplyDialogState extends ConsumerState<SupplyDialog> {
 
   @override
   Widget build(BuildContext context) => ActionDialog(
-    title: _creating ? 'Nuevo insumo' : 'Editar insumo',
+    title: _creating
+        ? context.l10n.inventoryNuevoInsumo
+        : context.l10n.inventoryEditarInsumo,
     validate: () {
       if (_looking || _duplicate != null) return false;
       return _form.currentState!.validate();
@@ -435,12 +428,16 @@ class _SupplyDialogState extends ConsumerState<SupplyDialog> {
             controller: _name,
             autofocus: true,
             maxLength: 60,
-            decoration: const InputDecoration(labelText: 'Nombre'),
+            decoration: InputDecoration(
+              labelText: context.l10n.inventoryNombre,
+            ),
             validator: (v) => InventoryValidation.name(v),
           ),
           AppDropdown<SupplyUnit>(
             initialValue: _unit,
-            decoration: const InputDecoration(labelText: 'Unidad'),
+            decoration: InputDecoration(
+              labelText: context.l10n.inventoryUnidad,
+            ),
             items: [
               for (final u in SupplyUnit.values)
                 DropdownMenuItem(value: u, child: Text(u.label)),
@@ -451,7 +448,7 @@ class _SupplyDialogState extends ConsumerState<SupplyDialog> {
             controller: _min,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             decoration: InputDecoration(
-              labelText: 'Stock mínimo (${_unit.label})',
+              labelText: context.l10n.inventoryStockMinimo(_unit.label),
             ),
             validator: (v) => Qty.validate(v, allowZero: true),
           ),
@@ -459,7 +456,7 @@ class _SupplyDialogState extends ConsumerState<SupplyDialog> {
           if (!_creating)
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
-              title: const Text('Activo'),
+              title: Text(context.l10n.attendanceActivo),
               value: _active,
               onChanged: (v) => setState(() => _active = v),
             ),

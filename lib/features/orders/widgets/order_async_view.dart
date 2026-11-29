@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/error/error_mapper.dart';
+import '../../../core/l10n/l10n.dart';
 
 class OrderAsyncView<T> extends StatelessWidget {
   const OrderAsyncView({
@@ -21,7 +22,7 @@ class OrderAsyncView<T> extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           Text(ErrorMapper.map(e).message),
-          TextButton(onPressed: onRetry, child: const Text('Reintentar')),
+          TextButton(onPressed: onRetry, child: Text(context.l10n.commonRetry)),
         ],
       ),
     ),

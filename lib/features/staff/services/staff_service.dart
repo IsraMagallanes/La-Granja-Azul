@@ -9,6 +9,7 @@ import '../models/status_change.dart';
 import '../repositories/staff_repository.dart';
 import 'staff_policy.dart';
 import 'staff_validator.dart';
+import '../../../core/l10n/current_l10n.dart';
 
 class CreateStaffResult {
   const CreateStaffResult(
@@ -48,19 +49,15 @@ class StaffService {
 
   Future<CreateStaffResult> create(AppUser actor, StaffDraft draft) async {
     if (!_policy.canAssign(actor.role, draft.role)) {
-      throw const AppFailure('No puedes asignar ese rol.');
+      throw AppFailure(currentL10n.msgStaffNoPuedesAsignarEse);
     }
     _ensureValid(draft);
     final documento = draft.documentoNormalizado;
     if (await _staff.documentExists(documento)) {
-      throw const AppFailure(
-        'Ya existe un trabajador (activo o dado de baja) con ese documento.',
-      );
+      throw AppFailure(currentL10n.msgStaffYaExisteUnTrabajador2);
     }
     if (await _staff.emailExists(draft.emailNormalizado)) {
-      throw const AppFailure(
-        'Ya existe un trabajador (activo o dado de baja) con ese correo.',
-      );
+      throw AppFailure(currentL10n.msgStaffYaExisteUnTrabajador);
     }
     final restriction = await _restrictions.find(documento);
     final created = await _staff.create(draft, actor: actor);
@@ -79,7 +76,7 @@ class StaffService {
   ) async {
     _ensureCanManage(actor, current);
     if (!_policy.canAssign(actor.role, draft.role)) {
-      throw const AppFailure('No puedes asignar ese rol.');
+      throw AppFailure(currentL10n.msgStaffNoPuedesAsignarEse);
     }
     _ensureValid(draft);
     // Corrección de documento: el número nuevo no puede pertenecer a otro
@@ -87,9 +84,7 @@ class StaffService {
     final newNumber = draft.documentoNormalizado;
     if (newNumber != current.documento) {
       if (await _staff.documentExists(newNumber)) {
-        throw const AppFailure(
-          'Ese documento ya está asignado a otro trabajador (activo o dado de baja).',
-        );
+        throw AppFailure(currentL10n.msgStaffEseDocumentoYaEsta);
       }
       await _ensureRestrictionCanFollow(actor, current.documento, newNumber);
     }
@@ -103,17 +98,17 @@ class StaffService {
   ) async {
     _ensureCanManage(actor, target);
     if (target.estado == change.newStatus) {
-      throw const AppFailure('El trabajador ya está en ese estado.');
+      throw AppFailure(currentL10n.msgStaffElTrabajadorYaEsta);
     }
     if (!change.isReactivation && change.reason == null) {
-      throw const AppFailure('Selecciona el motivo de la baja o suspensión.');
+      throw AppFailure(currentL10n.msgStaffSeleccionaElMotivoDe);
     }
     if (change.newStatus == StaffStatus.suspendido &&
         change.reason == LeaveReason.renuncia) {
-      throw const AppFailure('Una renuncia es una baja, no una suspensión.');
+      throw AppFailure(currentL10n.msgStaffUnaRenunciaEsUna);
     }
     if (change.detail.trim().length < 10) {
-      throw const AppFailure('Describe el motivo (mínimo 10 caracteres).');
+      throw AppFailure(currentL10n.msgAttendanceDescribeElMotivoMinimo);
     }
     await _staff.changeStatus(target, change, actor: actor);
   }
@@ -124,10 +119,10 @@ class StaffService {
     required bool allowed,
   }) async {
     if (!_policy.canGrantRegularization(actor.role)) {
-      throw const AppFailure('Solo el Superadmin puede autorizar.');
+      throw AppFailure(currentL10n.msgStaffSoloElSuperadminPuede);
     }
     if (target.role != UserRole.admin) {
-      throw const AppFailure('Solo se autoriza a administradores.');
+      throw AppFailure(currentL10n.msgStaffSoloSeAutorizaA);
     }
     await _staff.setRegularizationPermission(
       target,
@@ -155,17 +150,10 @@ class StaffService {
   ) async {
     if (await _restrictions.find(oldNumber) == null) return;
     if (actor.role != UserRole.superadmin) {
-      throw const AppFailure(
-        'El documento actual tiene una restricción de recontratación. '
-        'Solo el Superadmin puede corregirlo para trasladarla sin perder su '
-        'historial.',
-      );
+      throw AppFailure(currentL10n.msgStaffElDocumentoActualTiene);
     }
     if (await _restrictions.find(newNumber) != null) {
-      throw const AppFailure(
-        'El documento nuevo ya tiene su propia restricción de recontratación; '
-        'no se puede trasladar otra encima.',
-      );
+      throw AppFailure(currentL10n.msgStaffElDocumentoNuevoYa);
     }
   }
 
@@ -180,7 +168,7 @@ class StaffService {
       actorUid: actor.uid,
       target: target,
     )) {
-      throw const AppFailure('No tienes permiso sobre este trabajador.');
+      throw AppFailure(currentL10n.msgAttendanceNoTienesPermisoSobre);
     }
   }
 }

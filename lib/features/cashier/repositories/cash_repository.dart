@@ -1,5 +1,9 @@
 import '../models/cash_models.dart';
+import '../models/payment_plan.dart';
+import '../models/receipt_request.dart';
 
+/// Contrato de acceso a datos de la caja (cajas, pagos y movimientos).
+/// Lo implementa [FirestoreCashRepository]; las pruebas usan dobles.
 abstract interface class CashRepository {
   /// La caja abierta ahora, o null si no hay ninguna (documento candado).
   Stream<CashBox?> watchOpenBox();
@@ -18,12 +22,15 @@ abstract interface class CashRepository {
 
   /// Cobra un pedido: crea el pago, lo pasa a «pagado» y libera su mesa en una
   /// sola transacción. Si algo falla no se aplica nada.
+  ///
+  /// [plan] reparte el total entre los métodos de pago; [receipt] es el
+  /// comprobante que pidió el cliente (solo se registra la solicitud, pendiente
+  /// de emisión).
   Future<void> charge({
     required String orderId,
-    required int totalCents,
-    required PaymentMethod method,
-    required int receivedCents,
+    required PaymentPlan plan,
     required String actorUid,
+    ReceiptRequest? receipt,
   });
 
   Future<void> closeBox(

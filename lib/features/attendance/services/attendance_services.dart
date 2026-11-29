@@ -14,6 +14,7 @@ import '../repositories/attendance_repositories.dart';
 import 'qr_payload.dart';
 import 'regularization.dart';
 import 'scan_validator.dart';
+import '../../../core/l10n/current_l10n.dart';
 
 /// QR mostrado por un generador. Generarlo NO registra asistencia de nadie.
 class IssuedQr {
@@ -49,10 +50,10 @@ class QrGenerationService {
     DateTime Function() clock = DateTime.now,
   }) async {
     if (!_policy.canGenerate(generator.role)) {
-      throw const AppFailure('Tu rol no puede generar el QR de asistencia.');
+      throw AppFailure(currentL10n.attendanceTuRolNoPuedeGenerar);
     }
     if (!generator.activo) {
-      throw const AppFailure('Tu cuenta no está activa.');
+      throw AppFailure(currentL10n.msgAttendanceTuCuentaNoEsta);
     }
     final id = QrPayload.generateId(_random);
     final token = await _repo.createToken(generator, id);
@@ -77,7 +78,7 @@ class AttendanceSelfService {
     required String motivo,
   }) async {
     if (DateTime.tryParse(fecha) == null) {
-      throw const AppFailure('Fecha inválida.');
+      throw AppFailure(currentL10n.msgAttendanceFechaInvalida);
     }
     final error = Validators.motivo(motivo);
     if (error != null) throw AppFailure(error);
@@ -172,9 +173,11 @@ class AttendanceScanService {
     bool Function()? stillSignedIn,
   }) async {
     final tokenId = QrPayload.decode(raw);
-    if (tokenId == null) return const ScanResult.failed('QR no válido.');
+    if (tokenId == null) {
+      return ScanResult.failed(currentL10n.msgAttendanceQrNoValido);
+    }
     if (!scanner.activo) {
-      return const ScanResult.failed('Tu cuenta no está activa.');
+      return ScanResult.failed(currentL10n.msgAttendanceTuCuentaNoEsta);
     }
     try {
       final token = await _repo.fetchToken(tokenId);
@@ -195,8 +198,8 @@ class AttendanceScanService {
       if (config != null) {
         final locator = _locator;
         if (locator == null) {
-          return const ScanResult.failed(
-            'Este dispositivo no puede obtener la ubicación.',
+          return ScanResult.failed(
+            currentL10n.msgAttendanceEsteDispositivoNoPuede,
           );
         }
         try {
@@ -212,9 +215,7 @@ class AttendanceScanService {
         }
       }
       if (stillSignedIn != null && !stillSignedIn()) {
-        return const ScanResult.failed(
-          'La sesión se cerró. No se registró nada.',
-        );
+        return ScanResult.failed(currentL10n.msgAttendanceLaSesionSeCerro);
       }
       final at = await _repo.commit(
         token: ok.token,
@@ -236,14 +237,12 @@ class AttendanceScanService {
 
   static String _impreciseMessage(LocationRecord l) {
     if (l.simulada) {
-      return 'La ubicación parece simulada; no es confiable.';
+      return currentL10n.msgAttendanceLaUbicacionPareceSimulada;
     }
     if (l.aproximada) {
-      return 'Solo se concedió ubicación aproximada. Activa la ubicación '
-          'precisa e inténtalo de nuevo.';
+      return currentL10n.msgAttendanceSoloSeConcedioUbicacion;
     }
-    return 'La precisión del GPS es insuficiente '
-        '(±${l.precisionM.round()} m). Sal a un lugar abierto y reintenta.';
+    return currentL10n.msgAttendanceLaPrecisionDelGps(l.precisionM.round());
   }
 
   /// El servidor rechazó la escritura (o falló la red). Da el motivo más claro.
@@ -251,12 +250,13 @@ class AttendanceScanService {
     final mapped = ErrorMapper.map(error);
     if (mapped.code != 'permission-denied') return mapped.message;
     try {
-      if (await _repo.fetchToken(tokenId) == null) return 'QR no válido.';
+      if (await _repo.fetchToken(tokenId) == null) {
+        return currentL10n.msgAttendanceQrNoValido;
+      }
     } catch (_) {
       // Sin detalle adicional.
     }
-    return 'El servidor rechazó el QR: venció (45 s), no corresponde a tu rol '
-        'o tu cuenta no está activa.';
+    return currentL10n.msgAttendanceElServidorRechazoEl;
   }
 }
 
@@ -281,7 +281,7 @@ class AttendanceAdminService {
     bool activo = true,
   }) async {
     if (actor.role != UserRole.superadmin && actor.role != UserRole.admin) {
-      throw const AppFailure('No tienes permiso para configurar horarios.');
+      throw AppFailure(currentL10n.msgAttendanceNoTienesPermisoPara);
     }
     final error = Schedule.validate(
       nombre: nombre,
@@ -371,10 +371,10 @@ class AttendanceAdminService {
     required String respuesta,
   }) async {
     if (!_regularization.canRegularize(actor)) {
-      throw const AppFailure('No estás autorizado a resolver correcciones.');
+      throw AppFailure(currentL10n.msgAttendanceNoEstasAutorizadoA);
     }
     if (respuesta.trim().length < 5) {
-      throw const AppFailure('Escribe una respuesta para el trabajador.');
+      throw AppFailure(currentL10n.msgAttendanceEscribeUnaRespuestaPara);
     }
     await _repo.resolveCorrection(
       actor,

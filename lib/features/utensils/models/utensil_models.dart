@@ -38,9 +38,14 @@ class Utensil {
     required this.minStock,
     required this.active,
     required this.costVersion,
+    this.barcode,
   });
   final String id;
   final String name;
+
+  /// Código de barras canónico (GTIN-13 o EAN-8), si se registró uno. Es propio
+  /// de los utensilios: no se mezcla con el de los insumos.
+  final String? barcode;
   final int available;
   final int inUse;
   final int minStock;
@@ -73,6 +78,7 @@ class Utensil {
       minStock: minStock,
       active: active,
       costVersion: (d['versionCosto'] as int?) ?? 0,
+      barcode: d['codigoBarras'] as String?,
     );
   }
 }

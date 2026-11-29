@@ -6,6 +6,7 @@ import '../../../core/error/error_mapper.dart';
 import '../models/dish.dart';
 import '../models/menu_category.dart';
 import 'menu_repository.dart';
+import '../../../core/l10n/current_l10n.dart';
 
 class FirestoreMenuRepository implements MenuRepository {
   FirestoreMenuRepository(this._firestore);
@@ -37,8 +38,7 @@ class FirestoreMenuRepository implements MenuRepository {
     }
     Error.throwWithStackTrace(
       AppFailure(
-        'No se pudo cargar la carta: Firestore denegó la lectura de '
-        '“${collection.path}”. Contacta al administrador para revisar las reglas publicadas.',
+        currentL10n.msgMenuNoSePudoCargar(collection.path),
         code: failure.code,
       ),
       stack,
@@ -59,9 +59,7 @@ class FirestoreMenuRepository implements MenuRepository {
       }
       Error.throwWithStackTrace(
         AppFailure(
-          'Firestore denegó guardar en “${collection.path}”. '
-          'Se requiere un perfil admin o superadmin activo, datos válidos '
-          'y las reglas de la carta publicadas.',
+          currentL10n.msgMenuFirestoreDenegoGuardarEn(collection.path),
           code: failure.code,
         ),
         stack,

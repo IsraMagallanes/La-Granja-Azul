@@ -17,6 +17,7 @@ import 'operation_button.dart';
 import 'order_async_view.dart';
 import 'item_editor.dart';
 import '../../../core/widgets/app_dialog.dart';
+import '../../../core/l10n/l10n.dart';
 
 Future<void> showOrderDetail(BuildContext context, String id) =>
     showDialog<void>(
@@ -36,11 +37,11 @@ class OrderDetail extends ConsumerWidget {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(c, false),
-              child: const Text('Volver'),
+              child: Text(context.l10n.commonBack),
             ),
             FilledButton(
               onPressed: () => Navigator.pop(c, true),
-              child: const Text('Confirmar'),
+              child: Text(context.l10n.orderConfirmar),
             ),
           ],
         ),
@@ -54,21 +55,16 @@ class OrderDetail extends ConsumerWidget {
         context: context,
         builder: (c) => AppDialog(
           icon: Icons.warning_amber_rounded,
-          title: const Text('Cancelar un pedido ya entregado'),
-          content: const Text(
-            'Este pedido ya fue entregado al cliente y no se cobró. Si lo '
-            'cancelas, se perderá el registro de la venta y el stock que Cocina '
-            'ya descontó NO se repondrá automáticamente (ajústalo con una '
-            'merma). Quedará guardado quién lo canceló y el motivo.',
-          ),
+          title: Text(context.l10n.orderCancelarUnPedidoYaEntregado),
+          content: Text(context.l10n.orderEstePedidoYaFue),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(c, false),
-              child: const Text('Volver'),
+              child: Text(context.l10n.commonBack),
             ),
             FilledButton(
               onPressed: () => Navigator.pop(c, true),
-              child: const Text('Entiendo, continuar'),
+              child: Text(context.l10n.orderEntiendoContinuar),
             ),
           ],
         ),
@@ -77,14 +73,14 @@ class OrderDetail extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) => AppDialog(
     icon: Icons.receipt_long_outlined,
-    title: const Text('Detalle del pedido'),
+    title: Text(context.l10n.orderDetalleDelPedido),
     content: SizedBox(
       width: 700,
       child: OrderAsyncView(
         value: ref.watch(orderProvider(orderId)),
         onRetry: () => ref.invalidate(orderProvider(orderId)),
         builder: (order) {
-          if (order == null) return const Text('El pedido no existe.');
+          if (order == null) return Text(context.l10n.orderElPedidoNoExiste);
           final session = ref.watch(sessionProvider).value;
           final editable =
               session is Authenticated &&
@@ -111,28 +107,41 @@ class OrderDetail extends ConsumerWidget {
                 Text('${order.placeLabel} · ${order.status.label}'),
                 if (group.isNotEmpty)
                   Text(
-                    'Mesas unidas: ${[order.tableId, ...group].join(' + ')} '
-                    '(una sola cuenta)',
+                    context.l10n.orderJoinedTables(
+                      [order.tableId, ...group].join(' + '),
+                    ),
                   ),
-                SelectableText('Responsable: ${order.waiterName}'),
+                SelectableText(context.l10n.orderResponsable(order.waiterName)),
                 if (order.collaborators.isNotEmpty)
-                  Text('Colaboran: ${order.collaborators.values.join(', ')}'),
+                  Text(
+                    context.l10n.orderCollaborators(
+                      order.collaborators.values.join(', '),
+                    ),
+                  ),
                 Text(
-                  'Creado (Lima): ${order.createdAt == null ? 'Pendiente de confirmar' : LimaTime.formatDateTime(order.createdAt!)}',
+                  context.l10n.orderCreatedLima(
+                    order.createdAt == null
+                        ? context.l10n.orderPendienteDeConfirmar
+                        : LimaTime.formatDateTime(order.createdAt!),
+                  ),
                 ),
                 Text(
-                  'Actualizado (Lima): ${order.updatedAt == null ? 'Pendiente de confirmar' : LimaTime.formatDateTime(order.updatedAt!)}',
+                  context.l10n.orderUpdatedLima(
+                    order.updatedAt == null
+                        ? context.l10n.orderPendienteDeConfirmar
+                        : LimaTime.formatDateTime(order.updatedAt!),
+                  ),
                 ),
                 if (!order.editable)
-                  const Text('Este pedido ya no admite cambios.'),
+                  Text(context.l10n.orderEstePedidoYaNoAdmite),
                 if (order.kitchen != null)
                   Text(
-                    'Cocina: ${order.kitchen!.label}'
-                    '${order.readyAt != null && order.kitchen == KitchenStatus.listo ? ' (desde las ${LimaTime.formatTime(order.readyAt!)})' : ''}',
+                    '${context.l10n.orderKitchenLine(order.kitchen!.label)}'
+                    '${order.readyAt != null && order.kitchen == KitchenStatus.listo ? ' ${context.l10n.orderSinceTime(LimaTime.formatTime(order.readyAt!))}' : ''}',
                   ),
                 if (order.cancelReason != null)
                   SelectableText(
-                    'Motivo de cancelación: ${order.cancelReason}',
+                    context.l10n.orderCancelReasonLine(order.cancelReason!),
                   ),
                 OrderAsyncView(
                   value: ref.watch(orderItemsProvider(orderId)),
@@ -141,7 +150,7 @@ class OrderDetail extends ConsumerWidget {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       if (items.isEmpty)
-                        const Text('Aún no hay productos en este pedido.'),
+                        Text(context.l10n.orderAunNoHayProductos),
                       for (final item in items)
                         Card(
                           child: Padding(
@@ -155,11 +164,13 @@ class OrderDetail extends ConsumerWidget {
                                 if (item.notes.isNotEmpty) Text(item.notes),
                                 if (item.addedByName != null)
                                   Text(
-                                    'Agregado por ${item.addedByName}'
+                                    '${context.l10n.orderAddedBy(item.addedByName!)}'
                                     '${item.addedAt == null ? '' : ' · ${LimaTime.formatTime(item.addedAt!)}'}',
                                   ),
                                 Text(
-                                  'Subtotal: ${context.money(item.subtotalCents)}',
+                                  context.l10n.orderSubtotal(
+                                    context.money(item.subtotalCents),
+                                  ),
                                 ),
                                 if (session is Authenticated &&
                                     OrderPolicy.canEditItem(
@@ -178,14 +189,18 @@ class OrderDetail extends ConsumerWidget {
                                             item: item,
                                           ),
                                         ),
-                                        child: const Text('Editar'),
+                                        child: Text(
+                                          context.l10n.inventoryEditar,
+                                        ),
                                       ),
                                       OperationButton(
-                                        label: 'Retirar',
+                                        label: context.l10n.orderRetirar,
                                         onPressed: () async {
                                           if (await _confirm(
                                             context,
-                                            '¿Retirar ${item.name}?',
+                                            context.l10n.orderRemoveItemQ(
+                                              item.name,
+                                            ),
                                           )) {
                                             await ref
                                                 .read(orderServiceProvider)
@@ -200,7 +215,9 @@ class OrderDetail extends ConsumerWidget {
                           ),
                         ),
                       Text(
-                        'Total: ${context.money(orderTotal(items))}',
+                        context.l10n.orderTotal(
+                          context.money(orderTotal(items)),
+                        ),
                         style: Theme.of(context).textTheme.titleLarge,
                       ),
                     ],
@@ -213,7 +230,7 @@ class OrderDetail extends ConsumerWidget {
                       KitchenStatus.entregado,
                     ))
                   OperationButton(
-                    label: 'Marcar entregado',
+                    label: context.l10n.orderMarcarEntregado,
                     onPressed: () => ref
                         .read(orderServiceProvider)
                         .advanceKitchen(
@@ -229,7 +246,7 @@ class OrderDetail extends ConsumerWidget {
                   Wrap(
                     children: [
                       OperationButton(
-                        label: 'Cancelar pedido',
+                        label: context.l10n.orderCancelarPedido,
                         onPressed: () async {
                           if (order.kitchen == KitchenStatus.entregado &&
                               !await _confirmDelivered(context)) {
@@ -258,17 +275,17 @@ class OrderDetail extends ConsumerWidget {
                           barrierDismissible: false,
                           builder: (_) => ItemEditor(orderId: orderId),
                         ),
-                        child: const Text('Añadir plato'),
+                        child: Text(context.l10n.orderAnadirPlato),
                       ),
                       if (manage)
                         OperationButton(
-                          label: 'Registrar pedido',
+                          label: context.l10n.orderRegistrarPedido,
                           onPressed: order.itemCount == 0
                               ? null
                               : () async {
                                   if (await _confirm(
                                     context,
-                                    '¿Registrar el pedido? Ya no podrás editarlo.',
+                                    context.l10n.orderConfirmPlaceOrder,
                                   )) {
                                     await ref
                                         .read(orderServiceProvider)
@@ -281,7 +298,7 @@ class OrderDetail extends ConsumerWidget {
                         ),
                       if (manage)
                         OperationButton(
-                          label: 'Cancelar pedido',
+                          label: context.l10n.orderCancelarPedido,
                           onPressed: () async {
                             final reason = await showDialog<String>(
                               context: context,
@@ -305,7 +322,7 @@ class OrderDetail extends ConsumerWidget {
     actions: [
       TextButton(
         onPressed: () => Navigator.pop(context),
-        child: const Text('Cerrar'),
+        child: Text(context.l10n.attendanceCerrar),
       ),
     ],
   );
@@ -332,15 +349,15 @@ class _CancelReasonDialogState extends State<_CancelReasonDialog> {
   Widget build(BuildContext context) => AppDialog(
     icon: Icons.warning_amber_rounded,
     tone: AppDialogTone.danger,
-    title: const Text('¿Cancelar el pedido y liberar la mesa?'),
+    title: Text(context.l10n.orderCancelarElPedidoY),
     content: Form(
       key: _form,
       child: TextFormField(
         controller: _reason,
         autofocus: true,
         maxLength: 200,
-        decoration: const InputDecoration(
-          labelText: 'Motivo de la cancelación',
+        decoration: InputDecoration(
+          labelText: context.l10n.orderMotivoDeLaCancelacion,
         ),
         validator: OrderValidation.cancelReason,
       ),
@@ -348,7 +365,7 @@ class _CancelReasonDialogState extends State<_CancelReasonDialog> {
     actions: [
       TextButton(
         onPressed: () => Navigator.pop(context),
-        child: const Text('Volver'),
+        child: Text(context.l10n.commonBack),
       ),
       FilledButton(
         onPressed: () {
@@ -356,7 +373,7 @@ class _CancelReasonDialogState extends State<_CancelReasonDialog> {
             Navigator.pop(context, _reason.text.trim());
           }
         },
-        child: const Text('Cancelar pedido'),
+        child: Text(context.l10n.orderCancelarPedido),
       ),
     ],
   );

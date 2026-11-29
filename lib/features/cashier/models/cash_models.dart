@@ -1,4 +1,6 @@
 import '../../users/models/app_user.dart';
+import '../../../core/l10n/current_l10n.dart';
+import 'receipt_request.dart';
 
 /// Todos los montos de Caja son enteros en centavos de sol (sin errores de
 /// redondeo binario). La interfaz los muestra con `soles()`.
@@ -15,20 +17,25 @@ abstract final class Money {
 
   static String? validate(String? text, {bool allowZero = false}) {
     final cents = parse(text);
-    if (cents == null) return 'Monto válido, p. ej. 12.50.';
-    if (!allowZero && cents == 0) return 'Debe ser mayor que cero.';
+    if (cents == null) return currentL10n.msgCashierMontoValidoPEj;
+    if (!allowZero && cents == 0) return currentL10n.msgCashierDebeSerMayorQue;
     return null;
   }
 }
 
 enum PaymentMethod {
-  efectivo('Efectivo'),
-  tarjeta('Tarjeta'),
-  yape('Yape'),
-  plin('Plin');
+  efectivo,
+  tarjeta,
+  yape,
+  plin;
 
-  const PaymentMethod(this.label);
-  final String label;
+  /// Etiqueta en el idioma activo.
+  String get label => switch (this) {
+    efectivo => currentL10n.enumPaymentMethodEfectivo,
+    tarjeta => currentL10n.enumPaymentMethodTarjeta,
+    yape => currentL10n.enumPaymentMethodYape,
+    plin => currentL10n.enumPaymentMethodPlin,
+  };
   bool get isCash => this == efectivo;
 }
 
@@ -42,40 +49,83 @@ class Payment {
     required this.received,
     required this.change,
     required this.byName,
+    required this.breakdown,
+    this.receipt,
     this.at,
   });
   final String orderId;
   final String tableId;
   final String boxId;
   final int total;
-  final PaymentMethod method;
+
+  /// El método único del pago; `null` si el pago fue mixto (ver [breakdown]).
+  final PaymentMethod? method;
   final int received;
   final int change;
   final String byName;
+
+  /// Importe aplicado a la venta por método (la suma es [total]). Los pagos
+  /// anteriores al pago mixto no lo guardan: se deriva de su método único.
+  final Map<PaymentMethod, int> breakdown;
+
+  /// Comprobante solicitado por el cliente (pendiente de emisión), si pidió uno.
+  final ReceiptRequest? receipt;
   final DateTime? at;
 
-  /// Los pedidos sin mesa y para llevar se cobran con `mesaId` vacío.
-  String get placeLabel => tableId.isEmpty ? 'Sin mesa' : 'Mesa $tableId';
+  bool get isMixed => method == null;
 
-  factory Payment.fromMap(String id, Map<String, dynamic> d) => Payment(
-    orderId: id,
-    tableId: d['mesaId'] as String,
-    boxId: d['cajaId'] as String,
-    total: d['total'] as int,
-    method: PaymentMethod.values.byName(d['metodo'] as String),
-    received: d['recibido'] as int,
-    change: d['vuelto'] as int,
-    byName: (d['cobradoPorNombre'] as String?) ?? '',
-    at: toDateOrNull(d['creadoEn']),
-  );
+  /// Importe cobrado con [m] (0 si no se usó).
+  int amountIn(PaymentMethod m) => breakdown[m] ?? 0;
+
+  /// «Yape» o «Mixto (Yape + Efectivo)».
+  String get methodLabel => isMixed
+      ? currentL10n.cashierMixtoDetalle(
+          breakdown.keys.map((m) => m.label).join(' + '),
+        )
+      : method!.label;
+
+  /// Los pedidos sin mesa y para llevar se cobran con `mesaId` vacío.
+  String get placeLabel => tableId.isEmpty
+      ? currentL10n.msgCashierSinMesa
+      : currentL10n.tableMesa(tableId);
+
+  factory Payment.fromMap(String id, Map<String, dynamic> d) {
+    final total = d['total'] as int;
+    final raw = d['metodo'] as String;
+    final method = raw == 'mixto' ? null : PaymentMethod.values.byName(raw);
+    final stored = d['desglose'];
+    final breakdown = <PaymentMethod, int>{
+      if (stored is Map)
+        for (final e in stored.entries)
+          PaymentMethod.values.byName(e.key as String): e.value as int
+      else
+        method!: total,
+    };
+    return Payment(
+      orderId: id,
+      tableId: d['mesaId'] as String,
+      boxId: d['cajaId'] as String,
+      total: total,
+      method: method,
+      received: d['recibido'] as int,
+      change: d['vuelto'] as int,
+      byName: (d['cobradoPorNombre'] as String?) ?? '',
+      breakdown: breakdown,
+      receipt: ReceiptRequest.tryFromMap(d['comprobante']),
+      at: toDateOrNull(d['creadoEn']),
+    );
+  }
 }
 
 enum MovementType {
-  ingreso('Ingreso'),
-  egreso('Egreso');
+  ingreso,
+  egreso;
 
-  const MovementType(this.label);
-  final String label;
+  /// Etiqueta en el idioma activo.
+  String get label => switch (this) {
+    ingreso => currentL10n.enumMovementTypeIngreso,
+    egreso => currentL10n.enumMovementTypeEgreso,
+  };
 }
 
 class CashMovement {
@@ -181,6 +231,8 @@ class CashSummary {
     required this.expenses,
     required this.salesCount,
     required this.byMethod,
+    this.mixedCount = 0,
+    this.countByMethod = const {},
   });
 
   final int initial;
@@ -189,7 +241,14 @@ class CashSummary {
   final int income;
   final int expenses;
   final int salesCount;
+
+  /// Importe por método: cada pago mixto se reparte entre los métodos que usó,
+  /// así la suma sigue siendo el total vendido (nunca se cuenta dos veces).
   final Map<PaymentMethod, int> byMethod;
+
+  /// Pagos mixtos y pagos que incluyeron cada método.
+  final int mixedCount;
+  final Map<PaymentMethod, int> countByMethod;
 
   int get totalSales => cashSales + otherSales;
   int get expectedCash => initial + cashSales + income - expenses;
@@ -200,9 +259,15 @@ class CashSummary {
     required Iterable<CashMovement> movements,
   }) {
     final byMethod = {for (final m in PaymentMethod.values) m: 0};
+    final counts = {for (final m in PaymentMethod.values) m: 0};
     var count = 0;
+    var mixed = 0;
     for (final p in payments) {
-      byMethod[p.method] = byMethod[p.method]! + p.total;
+      for (final e in p.breakdown.entries) {
+        byMethod[e.key] = byMethod[e.key]! + e.value;
+        counts[e.key] = counts[e.key]! + 1;
+      }
+      if (p.isMixed) mixed++;
       count++;
     }
     final cash = byMethod[PaymentMethod.efectivo]!;
@@ -217,6 +282,8 @@ class CashSummary {
       expenses: sum(MovementType.egreso),
       salesCount: count,
       byMethod: byMethod,
+      mixedCount: mixed,
+      countByMethod: counts,
     );
   }
 }

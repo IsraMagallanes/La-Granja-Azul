@@ -19,7 +19,8 @@ class AuthRedirect {
   /// [session] es `null` mientras se verifica la sesión.
   String? redirect(String path, SessionState? session) {
     final route = AppRoute.fromPath(path);
-    if (route == AppRoute.publicMenu) return null;
+    // Páginas públicas: abiertas con o sin sesión.
+    if (route == AppRoute.publicMenu || route == AppRoute.about) return null;
 
     return switch (session) {
       null => route == AppRoute.loading ? null : AppRoute.loading.path,

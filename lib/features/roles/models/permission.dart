@@ -1,40 +1,68 @@
+import '../../../core/l10n/current_l10n.dart';
+
 /// Acciones sobre un módulo. `special` agrupa lo que no es CRUD (asignar
 /// administradores....).
 enum PermissionAction {
-  read('Ver'),
-  create('Crear'),
-  update('Editar'),
-  delete('Eliminar'),
-  special('Especial');
+  read,
+  create,
+  update,
+  delete,
+  special;
 
-  const PermissionAction(this.label);
-  final String label;
+  /// Etiqueta en el idioma activo.
+  String get label => switch (this) {
+    read => currentL10n.enumPermissionActionRead,
+    create => currentL10n.enumPermissionActionCreate,
+    update => currentL10n.enumPermissionActionUpdate,
+    delete => currentL10n.enumPermissionActionDelete,
+    special => currentL10n.enumPermissionActionSpecial,
+  };
 }
 
 /// Módulos del sistema sobre los que se conceden acciones.
 enum AppModule {
-  dashboard('Dashboard'),
-  staff('Personal'),
-  roles('Roles y permisos'),
-  menu('Carta'),
-  tables('Mesas'),
-  orders('Pedidos'),
-  reservations('Reservaciones'),
-  kitchen('Cocina'),
-  cashier('Caja'),
-  supplies('Insumos'),
-  purchasing('Compras'),
-  utensils('Utensilios'),
-  reports('Reportes'),
-  attendance('Asistencia (administración)'),
-  selfAttendance('Mi asistencia'),
-  qrGenerate('Generar QR de asistencia'),
-  qrScan('Escanear QR de asistencia'),
-  restrictions('Restricciones'),
-  audit('Auditoría');
+  dashboard,
+  staff,
+  roles,
+  menu,
+  tables,
+  orders,
+  reservations,
+  kitchen,
+  cashier,
+  supplies,
+  purchasing,
+  utensils,
+  reports,
+  attendance,
+  selfAttendance,
+  qrGenerate,
+  qrScan,
+  restrictions,
+  audit;
 
-  const AppModule(this.label);
-  final String label;
+  /// Etiqueta en el idioma activo.
+  String get label => switch (this) {
+    dashboard => currentL10n.enumAppModuleDashboard,
+    staff => currentL10n.enumAppModuleStaff,
+    roles => currentL10n.enumAppModuleRoles,
+    menu => currentL10n.enumAppModuleMenu,
+    tables => currentL10n.enumAppModuleTables,
+    orders => currentL10n.enumAppModuleOrders,
+    reservations => currentL10n.enumAppModuleReservations,
+    kitchen => currentL10n.enumAppModuleKitchen,
+    cashier => currentL10n.enumAppModuleCashier,
+    supplies => currentL10n.enumAppModuleSupplies,
+    purchasing => currentL10n.enumAppModulePurchasing,
+    utensils => currentL10n.enumAppModuleUtensils,
+    reports => currentL10n.enumAppModuleReports,
+    attendance => currentL10n.enumAppModuleAttendance,
+    selfAttendance => currentL10n.enumAppModuleSelfAttendance,
+    qrGenerate => currentL10n.enumAppModuleQrGenerate,
+    qrScan => currentL10n.enumAppModuleQrScan,
+    restrictions => currentL10n.enumAppModuleRestrictions,
+    audit => currentL10n.enumAppModuleAudit,
+  };
 }
 
 /// Permiso de pantalla/módulo. Cada uno equivale a una acción concreta sobre un

@@ -3,6 +3,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import '../../../core/config/firestore_paths.dart';
 import '../../../core/error/app_failure.dart';
 import '../../audit/models/audit_entry.dart';
+import '../../../core/l10n/current_l10n.dart';
 
 /// Separación automática de un grupo de mesas al cobrar o cancelar su pedido.
 ///
@@ -56,7 +57,7 @@ class GroupDissolution {
     final actor = (await tx.get(
       db.collection(FirestorePaths.usuarios).doc(actorUid),
     )).data();
-    if (actor == null) throw const AppFailure('No se encontró tu perfil.');
+    if (actor == null) throw AppFailure(currentL10n.msgCashierNoSeEncontroTu);
     final audit = db.collection(FirestorePaths.auditoria).doc();
     return GroupDissolution._(
       db,

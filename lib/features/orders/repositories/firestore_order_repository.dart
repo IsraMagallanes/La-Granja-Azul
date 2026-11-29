@@ -10,6 +10,7 @@ import '../../tables/repositories/group_dissolution.dart';
 import '../models/order_item.dart';
 import '../models/restaurant_order.dart';
 import 'order_repository.dart';
+import '../../../core/l10n/current_l10n.dart';
 
 class FirestoreOrderRepository implements OrderRepository {
   FirestoreOrderRepository(this._db, {String? Function()? currentUid})
@@ -70,11 +71,11 @@ class FirestoreOrderRepository implements OrderRepository {
         _db.collection(FirestorePaths.usuarios).doc(waiterId),
       )).data();
       if (waiter == null) {
-        throw const AppFailure('No se encontró el perfil responsable.');
+        throw AppFailure(currentL10n.msgOrderNoSeEncontroEl);
       }
       final data = (await tx.get(table)).data();
       if (data == null || data['activo'] != true) {
-        throw const AppFailure('La mesa no está activa.');
+        throw AppFailure(currentL10n.msgOrderLaMesaNoEsta);
       }
       if (data['unidaA'] != null) {
         throw AppFailure(
@@ -83,7 +84,7 @@ class FirestoreOrderRepository implements OrderRepository {
         );
       }
       if (data['pedidoActivo'] != null) {
-        throw const AppFailure('Otro pedido ya ocupa esta mesa.');
+        throw AppFailure(currentL10n.msgOrderOtroPedidoYaOcupa);
       }
       // Abrir el pedido NO ocupa la mesa: se ocupa al registrar el primer plato.
       tx.set(order, {
@@ -105,7 +106,7 @@ class FirestoreOrderRepository implements OrderRepository {
   @override
   Future<String> openTakeaway(OrderKind kind, String userId) async {
     if (kind.hasTable) {
-      throw const AppFailure('Un pedido de mesa se abre desde la mesa.');
+      throw AppFailure(currentL10n.msgOrderUnPedidoDeMesa);
     }
     final mine = await _orders
         .where('meseroId', isEqualTo: userId)
@@ -121,7 +122,7 @@ class FirestoreOrderRepository implements OrderRepository {
         _db.collection(FirestorePaths.usuarios).doc(userId),
       )).data();
       if (user == null) {
-        throw const AppFailure('No se encontró el perfil responsable.');
+        throw AppFailure(currentL10n.msgOrderNoSeEncontroEl);
       }
       // Sin mesa: no se lee ni se escribe ninguna mesa.
       tx.set(order, {
@@ -140,6 +141,38 @@ class FirestoreOrderRepository implements OrderRepository {
     return order.id;
   }
 
+  @override
+  Future<String> openTakeawayWithItem(
+    OrderKind kind,
+    String userId,
+    String dishId,
+    int quantity,
+    String notes,
+  ) async {
+    if (kind.hasTable) {
+      throw AppFailure(currentL10n.msgOrderUnPedidoDeMesa);
+    }
+    // Comprobaciones previas de solo lectura: si el plato no es válido no se crea
+    // ningún pedido. La transacción del plato las repite de forma definitiva.
+    final dish = (await _db.collection(FirestorePaths.carta).doc(dishId).get())
+        .data();
+    if (dish == null || dish['disponible'] != true) {
+      throw AppFailure(currentL10n.msgOrderElPlatoYaNo);
+    }
+    final category =
+        (await _db
+                .collection(FirestorePaths.categorias)
+                .doc(dish['categoriaId'] as String)
+                .get())
+            .data();
+    if (category?['activo'] != true) {
+      throw AppFailure(currentL10n.msgOrderLaCategoriaYaNo);
+    }
+    final id = await openTakeaway(kind, userId);
+    await addItem(id, dishId, quantity, notes);
+    return id;
+  }
+
   /// Colaborar es una ESCRITURA que no lee el pedido: conocer su id no da acceso
   /// a él. Las reglas solo la aceptan si el pedido es de mesa, está abierto y es el
   /// que ocupa su mesa; una vez dentro, el colaborador ya puede leerlo.
@@ -148,7 +181,7 @@ class FirestoreOrderRepository implements OrderRepository {
     final profile =
         (await _db.collection(FirestorePaths.usuarios).doc(actorUid).get())
             .data();
-    if (profile == null) throw const AppFailure('No se encontró tu perfil.');
+    if (profile == null) throw AppFailure(currentL10n.msgCashierNoSeEncontroTu);
     final name = profile['nombre'] as String;
     final audit = _db.collection(FirestorePaths.auditoria).doc();
     final batch = _db.batch()
@@ -177,10 +210,7 @@ class FirestoreOrderRepository implements OrderRepository {
       if (e.code == 'permission-denied' ||
           e.code == 'not-found' ||
           e.code == 'failed-precondition') {
-        throw const AppFailure(
-          'No puedes colaborar en este pedido: ya fue registrado, ya no está '
-          'activo o ya colaboras en él.',
-        );
+        throw AppFailure(currentL10n.msgOrderNoPuedesColaborarEn);
       }
       rethrow;
     }
@@ -207,7 +237,7 @@ class FirestoreOrderRepository implements OrderRepository {
     final orderRef = _orders.doc(orderId);
     final order = (await tx.get(orderRef)).data();
     if (order == null || order['estado'] != 'abierto') {
-      throw const AppFailure('El pedido ya no es editable.');
+      throw AppFailure(currentL10n.msgOrderElPedidoYaNo);
     }
     // Los pedidos sin mesa (mesaId vacío) no leen ni escriben ninguna mesa.
     final tableId = order['mesaId'] as String;
@@ -221,16 +251,16 @@ class FirestoreOrderRepository implements OrderRepository {
     Map<String, dynamic>? data;
     if (create) {
       if ((order['cantidadDetalles'] as int) >= 50) {
-        throw const AppFailure('Máximo 50 platos diferentes por pedido.');
+        throw AppFailure(currentL10n.msgOrderMaximo50PlatosDiferentes);
       }
       if (existing != null) {
-        throw const AppFailure('El plato ya está agregado. Edita su cantidad.');
+        throw AppFailure(currentL10n.msgOrderElPlatoYaEsta);
       }
       final dish = (await tx.get(
         _db.collection(FirestorePaths.carta).doc(dishId),
       )).data();
       if (dish == null || dish['disponible'] != true) {
-        throw const AppFailure('El plato ya no está disponible.');
+        throw AppFailure(currentL10n.msgOrderElPlatoYaNo);
       }
       final category = (await tx.get(
         _db
@@ -238,7 +268,7 @@ class FirestoreOrderRepository implements OrderRepository {
             .doc(dish['categoriaId'] as String),
       )).data();
       if (category?['activo'] != true) {
-        throw const AppFailure('La categoría ya no está activa.');
+        throw AppFailure(currentL10n.msgOrderLaCategoriaYaNo);
       }
       final actor = _currentUid();
       final profile = actor == null
@@ -246,7 +276,7 @@ class FirestoreOrderRepository implements OrderRepository {
           : (await tx.get(_db.collection(FirestorePaths.usuarios).doc(actor)))
                 .data();
       if (actor == null || profile == null) {
-        throw const AppFailure('No se encontró tu perfil.');
+        throw AppFailure(currentL10n.msgCashierNoSeEncontroTu);
       }
       data = {
         'nombre': dish['nombre'],
@@ -260,7 +290,7 @@ class FirestoreOrderRepository implements OrderRepository {
       };
     } else {
       if (existing == null) {
-        throw const AppFailure('El producto ya fue retirado.');
+        throw AppFailure(currentL10n.msgOrderElProductoYaFue);
       }
       if (quantity != null) {
         data = {...existing, 'cantidad': quantity, 'observaciones': notes};
@@ -273,7 +303,7 @@ class FirestoreOrderRepository implements OrderRepository {
       if (create && order['cantidadDetalles'] == 0) {
         // Primer plato: aquí se ocupa la mesa, si no la ocupa otro pedido.
         if (table == null || table['activo'] != true) {
-          throw const AppFailure('La mesa no está activa.');
+          throw AppFailure(currentL10n.msgOrderLaMesaNoEsta);
         }
         if (table['unidaA'] != null) {
           throw AppFailure(
@@ -281,7 +311,7 @@ class FirestoreOrderRepository implements OrderRepository {
           );
         }
         if (linked != null && linked != orderId) {
-          throw const AppFailure('Otro pedido ya ocupa esta mesa.');
+          throw AppFailure(currentL10n.msgOrderOtroPedidoYaOcupa);
         }
         if (linked == null) tx.update(tableRef, {'pedidoActivo': orderId});
       } else if (count == 0 && linked == orderId) {
@@ -321,7 +351,7 @@ class FirestoreOrderRepository implements OrderRepository {
   @override
   Future<void> changeStatus(String orderId, OrderStatus status) {
     if (status != OrderStatus.registrado) {
-      throw const AppFailure('Transición de estado no válida.');
+      throw AppFailure(currentL10n.msgOrderTransicionDeEstadoNo);
     }
     return _close(orderId, status);
   }
@@ -355,15 +385,13 @@ class FirestoreOrderRepository implements OrderRepository {
       final ref = _orders.doc(orderId);
       final order = (await tx.get(ref)).data();
       if (order == null || order['estado'] != 'registrado') {
-        throw const AppFailure('El pedido no está en la cocina.');
+        throw AppFailure(currentL10n.msgOrderElPedidoNoEsta);
       }
       final from = KitchenStatus.values.byName(
         (order['estadoCocina'] as String?) ?? 'pendiente',
       );
       if (from.next != to) {
-        throw AppFailure(
-          'Otro usuario ya lo movió: ahora está «${from.label}». Se actualizará.',
-        );
+        throw AppFailure(currentL10n.msgOrderOtroUsuarioYaLo(from.label));
       }
       if (to == KitchenStatus.listo) {
         await _deductInventory(tx, orderId, portions, actorUid, forceReason);
@@ -416,7 +444,7 @@ class FirestoreOrderRepository implements OrderRepository {
     final profile = (await tx.get(
       _db.collection(FirestorePaths.usuarios).doc(actorUid),
     )).data();
-    if (profile == null) throw const AppFailure('No se encontró tu perfil.');
+    if (profile == null) throw AppFailure(currentL10n.msgCashierNoSeEncontroTu);
     final name = profile['nombre'] as String;
     final plan = ConsumptionPlanner.plan(
       needs: needs,
@@ -434,7 +462,7 @@ class FirestoreOrderRepository implements OrderRepository {
         .collection(FirestorePaths.descuentosInventario)
         .doc(orderId);
     if ((await tx.get(marker)).exists) {
-      throw const AppFailure('Este pedido ya descontó su inventario.');
+      throw AppFailure(currentL10n.msgOrderEstePedidoYaDesconto);
     }
     tx.set(marker, {
       'insumos': plan.lines.length,
@@ -506,7 +534,7 @@ class FirestoreOrderRepository implements OrderRepository {
       );
     }
     if (status == OrderStatus.registrado && order['cantidadDetalles'] == 0) {
-      throw const AppFailure('Agrega al menos un plato antes de registrar.');
+      throw AppFailure(currentL10n.msgOrderAgregaAlMenosUn);
     }
     final tableId = order['mesaId'] as String;
     final tableRef = tableId.isEmpty
@@ -515,7 +543,7 @@ class FirestoreOrderRepository implements OrderRepository {
     final table = tableRef == null ? null : (await tx.get(tableRef)).data();
     final holdsTable = table?['pedidoActivo'] == orderId;
     if (!cancelling && tableRef != null && !holdsTable) {
-      throw const AppFailure('La mesa no está vinculada a este pedido.');
+      throw AppFailure(currentL10n.msgCashierLaMesaNoEsta);
     }
     // Si el pedido era de un grupo de mesas, cancelarlo también lo separa.
     final group = cancelling && holdsTable && actorUid != null

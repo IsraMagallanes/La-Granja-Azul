@@ -4,20 +4,21 @@ import '../../../core/error/app_failure.dart';
 import '../models/dish.dart';
 import '../models/menu_category.dart';
 import '../repositories/menu_repository.dart';
+import '../../../core/l10n/current_l10n.dart';
 
 abstract final class MenuValidation {
   static String? requiredText(String? value, {int max = 120}) =>
       value == null || value.trim().isEmpty
-      ? 'Este campo es obligatorio.'
+      ? currentL10n.msgMenuEsteCampoEsObligatorio
       : value.trim().length > max
-      ? 'Máximo $max caracteres.'
+      ? currentL10n.msgMenuMaximoCaracteres(max)
       : null;
   static double? parsePrice(String value) =>
       double.tryParse(value.trim().replaceAll(',', '.'));
   static String? price(String? value) {
     final number = parsePrice(value ?? '');
     return number == null || !number.isFinite || number <= 0 || number > 1000000
-        ? 'Ingresa un precio mayor que cero y hasta S/ 1000000.'
+        ? currentL10n.msgMenuIngresaUnPrecioMayor
         : null;
   }
 
@@ -31,11 +32,13 @@ abstract final class MenuValidation {
             uri.scheme != 'https' ||
             uri.host.isEmpty ||
             value!.trim().length > 2048
-        ? 'Ingresa una URL HTTPS de imagen (máximo 2048 caracteres).'
+        ? currentL10n.msgMenuIngresaUnaUrlHttps
         : null;
   }
 }
 
+/// Reglas de la carta: valida categorías y platos antes de guardarlos en
+/// [MenuRepository].
 class MenuService {
   const MenuService(this._repository);
   final MenuRepository _repository;

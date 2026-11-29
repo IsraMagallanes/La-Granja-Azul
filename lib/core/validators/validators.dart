@@ -1,23 +1,31 @@
+import '../../core/l10n/current_l10n.dart';
+
 /// Validadores de formularios reutilizables. Devuelven `null` si es válido.
 abstract final class Validators {
   static final _email = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
 
-  static String? required(String? value, {String field = 'Este campo'}) {
-    if (value == null || value.trim().isEmpty) return '$field es obligatorio.';
+  static String? required(String? value, {String? field}) {
+    if (value == null || value.trim().isEmpty) {
+      return currentL10n.msgCommonEsObligatorio(
+        field ?? currentL10n.fieldThisField,
+      );
+    }
     return null;
   }
 
   static String? email(String? value) {
-    final empty = required(value, field: 'El correo');
+    final empty = required(value, field: currentL10n.msgCommonElCorreo);
     if (empty != null) return empty;
-    if (!_email.hasMatch(value!.trim())) return 'Ingresa un correo válido.';
+    if (!_email.hasMatch(value!.trim())) {
+      return currentL10n.msgCommonIngresaUnCorreoValido;
+    }
     return null;
   }
 
   static String? password(String? value) {
-    final empty = required(value, field: 'La contraseña');
+    final empty = required(value, field: currentL10n.msgCommonLaContrasena);
     if (empty != null) return empty;
-    if (value!.length < 6) return 'Mínimo 6 caracteres.';
+    if (value!.length < 6) return currentL10n.msgCommonMinimo6Caracteres;
     return null;
   }
 
@@ -31,27 +39,32 @@ abstract final class Validators {
   );
 
   static String? dni(String? value) {
-    final empty = required(value, field: 'El DNI');
+    final empty = required(value, field: currentL10n.msgCommonElDni);
     if (empty != null) return empty;
-    return _dni.hasMatch(value!.trim()) ? null : 'El DNI debe tener 8 dígitos.';
+    return _dni.hasMatch(value!.trim())
+        ? null
+        : currentL10n.msgCommonElDniDebeTener;
   }
 
   /// Carné de extranjería: 9 a 12 caracteres alfanuméricos.
   static String? carnetExtranjeria(String? value) {
-    final empty = required(value, field: 'El carné de extranjería');
+    final empty = required(
+      value,
+      field: currentL10n.msgCommonElCarneDeExtranjeria,
+    );
     if (empty != null) return empty;
     return _carnetExtranjeria.hasMatch(value!.trim().toUpperCase())
         ? null
-        : 'El carné debe tener entre 9 y 12 letras o números.';
+        : currentL10n.msgCommonElCarneDebeTener;
   }
 
   /// Celular peruano sin prefijo: 9 dígitos que empiezan con 9 (+51).
   static String? celular(String? value) {
-    final empty = required(value, field: 'El celular');
+    final empty = required(value, field: currentL10n.msgCommonElCelular);
     if (empty != null) return empty;
     return _celular.hasMatch(value!.trim())
         ? null
-        : 'El celular debe tener 9 dígitos y empezar con 9.';
+        : currentL10n.msgCommonElCelularDebeTener;
   }
 
   static String? celularOpcional(String? value) {
@@ -59,21 +72,22 @@ abstract final class Validators {
     return celular(value);
   }
 
-  static String? persona(String? value, {String field = 'El nombre'}) {
-    final empty = required(value, field: field);
+  static String? persona(String? value, {String? field}) {
+    final label = field ?? currentL10n.fieldName;
+    final empty = required(value, field: label);
     if (empty != null) return empty;
     final text = value!.trim();
     if (text.length < 2 || text.length > 60 || !_persona.hasMatch(text)) {
-      return '$field no es válido.';
+      return currentL10n.msgCommonNoEsValido(label);
     }
     return null;
   }
 
   static String? motivo(String? value, {int min = 10}) {
-    final empty = required(value, field: 'El motivo');
+    final empty = required(value, field: currentL10n.msgCommonElMotivo);
     if (empty != null) return empty;
     return value!.trim().length >= min
         ? null
-        : 'Describe el motivo (mínimo $min caracteres).';
+        : currentL10n.msgCommonDescribeElMotivoMinimo(min);
   }
 }

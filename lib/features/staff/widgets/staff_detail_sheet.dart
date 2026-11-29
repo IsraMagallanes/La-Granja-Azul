@@ -11,6 +11,7 @@ import '../models/staff_member.dart';
 import '../models/staff_status.dart';
 import 'staff_form_dialog.dart';
 import 'status_change_dialog.dart';
+import '../../../core/l10n/l10n.dart';
 
 /// Ficha completa de un trabajador y sus acciones, filtradas por jerarquía.
 class StaffDetailSheet extends ConsumerWidget {
@@ -56,32 +57,31 @@ class StaffDetailSheet extends ConsumerWidget {
     }
 
     Future<void> changeStatus(StaffStatus target) async {
+      final updatedText = context.l10n.staffEstadoActualizado;
       final change = await StatusChangeDialog.show(
         context,
         member: member,
         target: target,
       );
       if (change == null) return;
-      await run(
-        () => service.changeStatus(actor, member, change),
-        'Estado actualizado.',
-      );
+      await run(() => service.changeStatus(actor, member, change), updatedText);
     }
 
     Future<void> edit() async {
+      final savedText = context.l10n.staffDatosGuardados;
       final draft = await StaffFormDialog.show(
         context,
         assignableRoles: policy.assignableRoles(actor.role).toList(),
         existing: member,
       );
       if (draft == null) return;
-      await run(() => service.update(actor, member, draft), 'Datos guardados.');
+      await run(() => service.update(actor, member, draft), savedText);
     }
 
     Future<void> resendPassword() async {
       final messenger = ScaffoldMessenger.of(context);
       messenger.showSnackBar(
-        const SnackBar(
+        SnackBar(
           duration: Duration(seconds: 30),
           content: Row(
             children: [
@@ -91,7 +91,7 @@ class StaffDetailSheet extends ConsumerWidget {
                 child: CircularProgressIndicator(strokeWidth: 2),
               ),
               SizedBox(width: 12),
-              Text('Solicitando el enlace a Firebase…'),
+              Text(context.l10n.staffSolicitandoElEnlaceA),
             ],
           ),
         ),
@@ -119,7 +119,7 @@ class StaffDetailSheet extends ConsumerWidget {
       (
         'Estado',
         member.pendienteActivacion
-            ? 'Pendiente de activación'
+            ? context.l10n.staffPendienteDeActivacion
             : member.estado.label,
       ),
       if (member.activadoEn != null)
@@ -164,7 +164,7 @@ class StaffDetailSheet extends ConsumerWidget {
                   member.role == UserRole.admin)
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
-                  title: const Text('Puede regularizar marcaciones'),
+                  title: Text(context.l10n.staffPuedeRegularizarMarcaciones),
                   value: member.puedeRegularizar,
                   onChanged: (v) => run(
                     () => service.setRegularizationPermission(
@@ -172,7 +172,7 @@ class StaffDetailSheet extends ConsumerWidget {
                       member,
                       allowed: v,
                     ),
-                    'Permiso actualizado.',
+                    context.l10n.staffPermisoActualizado,
                   ),
                 ),
               const SizedBox(height: 8),
@@ -184,7 +184,7 @@ class StaffDetailSheet extends ConsumerWidget {
                     OutlinedButton.icon(
                       onPressed: resendPassword,
                       icon: const Icon(Icons.mark_email_read),
-                      label: const Text('Reenviar enlace de contraseña'),
+                      label: Text(context.l10n.verifyResendPassword),
                     ),
                   if (member.activo && member.celular.isNotEmpty)
                     OutlinedButton.icon(
@@ -195,39 +195,41 @@ class StaffDetailSheet extends ConsumerWidget {
                               celular: member.celular,
                               nombres: member.nombres,
                             ),
-                        'Se abrió WhatsApp: envía el mensaje manualmente.',
+                        context.l10n.staffSeAbrioWhatsappEnvia,
                       ),
                       icon: const Icon(Icons.chat),
-                      label: const Text('Enviar bienvenida por WhatsApp'),
+                      label: Text(
+                        context.l10n.staffEnviarBienvenidaPorWhatsapp,
+                      ),
                     ),
                   OutlinedButton.icon(
                     onPressed: edit,
                     icon: const Icon(Icons.edit),
-                    label: const Text('Editar'),
+                    label: Text(context.l10n.inventoryEditar),
                   ),
                   if (member.estado == StaffStatus.activo) ...[
                     OutlinedButton.icon(
                       onPressed: () => changeStatus(StaffStatus.suspendido),
                       icon: const Icon(Icons.pause_circle),
-                      label: const Text('Suspender'),
+                      label: Text(context.l10n.staffSuspender),
                     ),
                     FilledButton.icon(
                       onPressed: () => changeStatus(StaffStatus.baja),
                       icon: const Icon(Icons.person_remove),
-                      label: const Text('Dar de baja'),
+                      label: Text(context.l10n.staffDarDeBaja),
                     ),
                   ] else
                     FilledButton.icon(
                       onPressed: () => changeStatus(StaffStatus.activo),
                       icon: const Icon(Icons.how_to_reg),
-                      label: const Text('Reactivar'),
+                      label: Text(context.l10n.staffReactivar),
                     ),
                 ],
               ),
             ] else
-              const Padding(
+              Padding(
                 padding: EdgeInsets.only(top: 16),
-                child: Text('No tienes permisos para modificar este perfil.'),
+                child: Text(context.l10n.staffNoTienesPermisosParaModificar),
               ),
           ],
         ),

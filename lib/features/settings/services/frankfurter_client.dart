@@ -1,3 +1,5 @@
+import '../../../core/l10n/current_l10n.dart';
+
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
@@ -36,10 +38,10 @@ class FrankfurterClient {
           .get(_endpoint, headers: {'Accept': 'application/json'})
           .timeout(const Duration(seconds: 10));
     } catch (e) {
-      throw RatesUnavailable('Sin conexión con el servicio ($e)');
+      throw RatesUnavailable(currentL10n.ratesOffline('$e'));
     }
     if (response.statusCode != 200) {
-      throw RatesUnavailable('El servicio respondió ${response.statusCode}');
+      throw RatesUnavailable(currentL10n.ratesHttpStatus(response.statusCode));
     }
     return parse(response.body, _now());
   }
@@ -50,10 +52,10 @@ class FrankfurterClient {
     try {
       json = jsonDecode(body);
     } on FormatException {
-      throw const RatesUnavailable('Respuesta no válida del servicio');
+      throw RatesUnavailable(currentL10n.ratesInvalidResponse);
     }
     if (json is! List) {
-      throw const RatesUnavailable('Respuesta no válida del servicio');
+      throw RatesUnavailable(currentL10n.ratesInvalidResponse);
     }
     final rates = <AppCurrency, double>{};
     final dates = <AppCurrency, DateTime>{};
@@ -68,7 +70,7 @@ class FrankfurterClient {
       dates[currency] = date;
     }
     if (rates.isEmpty) {
-      throw const RatesUnavailable('El servicio no devolvió tasas para PEN');
+      throw RatesUnavailable(currentL10n.ratesNoPenRates);
     }
     return ExchangeRates(perPen: rates, dates: dates, fetchedAt: fetchedAt);
   }

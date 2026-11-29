@@ -1,3 +1,5 @@
+import '../../../core/format/money.dart';
+import '../../../core/l10n/current_l10n.dart';
 import '../../users/models/app_user.dart';
 
 class OrderItem {
@@ -35,6 +37,8 @@ class OrderItem {
   );
 }
 
-String soles(int cents) => 'S/ ${(cents / 100).toStringAsFixed(2)}';
+/// Importe en soles con los separadores del país activo (solo presentación).
+String soles(int cents) =>
+    MoneyFormatter(localeTag: currentNumberLocale).format(cents);
 int orderTotal(Iterable<OrderItem> items) =>
     items.fold(0, (total, item) => total + item.subtotalCents);

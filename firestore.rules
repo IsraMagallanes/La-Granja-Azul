@@ -335,6 +335,61 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
+    // ------------------------------------------------- Información comercial
+    //
+    // Datos públicos de La Granja Azul para la web (footer y «Quiénes somos»): lectura
+    // sin sesión, escritura solo del Superadmin (dueño) y con auditoría. El nombre
+    // comercial NO es un campo: la identidad es fija. Nada interno cabe aquí: las claves
+    // están cerradas con hasOnly. Todos los campos son opcionales; un campo vacío no se
+    // guarda. El logotipo (JPEG ≤ 100 KB, Storage no está disponible en Spark) vive en
+    // `negocioLogo/actual`. Hoy la matriz de permisos no concede este módulo al Admin,
+    // por eso solo escribe el Superadmin.
+    function optText(d, k, maximum) {
+      return !d.keys().hasAny([k])
+        || (d[k] is string && d[k].size() >= 1 && d[k].size() <= maximum && d[k].matches('[\\s\\S]*[^\\s][\\s\\S]*'));
+    }
+    function optMatch(d, k, re) {
+      return !d.keys().hasAny([k]) || (d[k] is string && d[k].size() <= 300 && d[k].matches(re));
+    }
+    function validBusiness(d) {
+      return d.keys().hasOnly(['ruc', 'razonSocial', 'descripcion', 'direccion', 'telefono', 'whatsapp',
+          'correo', 'horarios', 'facebook', 'instagram', 'tiktok', 'youtube', 'x',
+          'historia', 'mision', 'vision', 'actualizadoEn', 'ultimaAuditoriaId'])
+        && d.keys().hasAll(['actualizadoEn', 'ultimaAuditoriaId'])
+        && optMatch(d, 'ruc', '^(10|15|16|17|20)[0-9]{9}$')
+        && optText(d, 'razonSocial', 120) && optText(d, 'descripcion', 600) && optText(d, 'direccion', 200)
+        && optMatch(d, 'telefono', '^\\+?[0-9][0-9 ()-]{5,19}$')
+        && optMatch(d, 'whatsapp', '^\\+[0-9]{8,15}$')
+        && optMatch(d, 'correo', '^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$')
+        && optText(d, 'horarios', 400)
+        && optMatch(d, 'facebook', '^https://([a-z0-9-]+\\.)*(facebook\\.com|fb\\.com)(/[^\\s]*)?$')
+        && optMatch(d, 'instagram', '^https://([a-z0-9-]+\\.)*instagram\\.com(/[^\\s]*)?$')
+        && optMatch(d, 'tiktok', '^https://([a-z0-9-]+\\.)*tiktok\\.com(/[^\\s]*)?$')
+        && optMatch(d, 'youtube', '^https://([a-z0-9-]+\\.)*(youtube\\.com|youtu\\.be)(/[^\\s]*)?$')
+        && optMatch(d, 'x', '^https://([a-z0-9-]+\\.)*(x\\.com|twitter\\.com)(/[^\\s]*)?$')
+        && optText(d, 'historia', 1500) && optText(d, 'mision', 1500) && optText(d, 'vision', 1500)
+        && d.actualizadoEn == request.time
+        && auditOk(d.ultimaAuditoriaId, 'negocio');
+    }
+    match /negocio/{id} {
+      allow read: if true;
+      allow create, update: if isSuper() && id == 'perfil' && validBusiness(request.resource.data);
+      allow delete: if false;
+    }
+    match /negocioLogo/{id} {
+      allow read: if true;
+      allow create, update: if isSuper() && id == 'actual'
+        && request.resource.data.keys().hasOnly(['foto', 'tipo', 'actualizadoEn', 'ultimaAuditoriaId'])
+        && request.resource.data.keys().hasAll(['foto', 'tipo', 'actualizadoEn', 'ultimaAuditoriaId'])
+        && request.resource.data.foto is bytes
+        && request.resource.data.foto.size() > 0
+        && request.resource.data.foto.size() <= 100000
+        && request.resource.data.tipo == 'image/jpeg'
+        && request.resource.data.actualizadoEn == request.time
+        && auditOk(request.resource.data.ultimaAuditoriaId, 'negocio');
+      allow delete: if isSuper();
+    }
+
     // -------------------------------------------------------------- Asistencia
     //
     // Flujo QR: un GENERADOR (Superadmin, Admin o Cajero) muestra un QR efímero
@@ -1191,18 +1246,57 @@ service cloud.firestore {
     function activeBox() { return get(docPath('cajaActiva', 'actual')).data; }
     function isMoney(v, maximum) { return v is int && v >= 0 && v <= maximum; }
 
+    // Importe cobrado con un método dentro de `desglose`: ausente o entero 1..tope.
+    function splitPart(s, k) {
+      return !s.keys().hasAny([k]) || (s[k] is int && s[k] > 0 && s[k] <= 10000000);
+    }
+    // Pago con `desglose` (mapa método → centavos aplicados a la venta). Cada método
+    // aparece una sola vez y la suma es el total: un pago mixto reparte el total,
+    // no lo suma otra vez. El vuelto solo puede salir del efectivo.
+    function validSplit(d) {
+      let s = d.desglose;
+      return s is map && s.size() >= 1 && s.size() <= 4
+        && s.keys().hasOnly(['efectivo', 'tarjeta', 'yape', 'plin'])
+        && splitPart(s, 'efectivo') && splitPart(s, 'tarjeta')
+        && splitPart(s, 'yape') && splitPart(s, 'plin')
+        && s.get('efectivo', 0) + s.get('tarjeta', 0) + s.get('yape', 0) + s.get('plin', 0) == d.total
+        && (d.metodo == 'mixto'
+          ? s.size() >= 2
+          : (d.metodo in ['efectivo', 'tarjeta', 'yape', 'plin'] && s.size() == 1 && s.keys().hasAll([d.metodo])))
+        && d.recibido == d.total + d.vuelto
+        && (d.vuelto == 0 || s.keys().hasAny(['efectivo']));
+    }
+    // Solicitud de comprobante: SOLO los datos del cliente y el estado «pendiente de
+    // emisión». No hay número, serie, QR, XML ni PDF: no existe emisión electrónica.
+    function validReceipt(c) {
+      return c is map && c.estado == 'pendienteEmision'
+        && (c.tipo == 'boleta'
+          ? (c.keys().hasOnly(['tipo', 'estado', 'documento', 'nombre'])
+            && (!c.keys().hasAny(['documento']) || (c.documento is string && c.documento.matches('^[0-9]{8}$')))
+            && (!c.keys().hasAny(['nombre']) || validText(c.nombre, 120)))
+          : (c.tipo == 'factura'
+            && c.keys().hasOnly(['tipo', 'estado', 'documento', 'razonSocial', 'direccionFiscal'])
+            && c.keys().hasAll(['tipo', 'estado', 'documento', 'razonSocial', 'direccionFiscal'])
+            && c.documento is string && c.documento.matches('^(10|15|16|17|20)[0-9]{9}$')
+            && validText(c.razonSocial, 120) && c.razonSocial.size() >= 3
+            && validText(c.direccionFiscal, 200) && c.direccionFiscal.size() >= 5));
+    }
+
     function validPayment(id, d) {
       return d.keys().hasOnly(['pedidoId', 'mesaId', 'cajaId', 'total', 'metodo', 'recibido', 'vuelto',
-          'cobradoPor', 'cobradoPorNombre', 'creadoEn'])
+          'cobradoPor', 'cobradoPorNombre', 'creadoEn', 'desglose', 'comprobante'])
         && d.keys().hasAll(['pedidoId', 'mesaId', 'cajaId', 'total', 'metodo', 'recibido', 'vuelto',
           'cobradoPor', 'cobradoPorNombre', 'creadoEn'])
         && d.pedidoId == id && d.mesaId is string && d.cajaId is string
         && d.total is int && d.total > 0 && d.total <= 10000000
-        && d.metodo in ['efectivo', 'tarjeta', 'yape', 'plin']
         && isMoney(d.recibido, 100000000) && isMoney(d.vuelto, 100000000)
-        && (d.metodo == 'efectivo'
-          ? (d.recibido >= d.total && d.vuelto == d.recibido - d.total)
-          : (d.recibido == d.total && d.vuelto == 0))
+        && (d.keys().hasAny(['desglose'])
+          ? validSplit(d)
+          : (d.metodo in ['efectivo', 'tarjeta', 'yape', 'plin']
+            && (d.metodo == 'efectivo'
+              ? (d.recibido >= d.total && d.vuelto == d.recibido - d.total)
+              : (d.recibido == d.total && d.vuelto == 0))))
+        && (!d.keys().hasAny(['comprobante']) || validReceipt(d.comprobante))
         && d.cobradoPor == request.auth.uid
         && d.cobradoPorNombre == get(profilePath()).data.nombre
         && d.creadoEn == request.time;
@@ -1687,9 +1781,19 @@ service cloud.firestore {
 
     // Alta del catálogo: sin existencias (se cargan con un movimiento «alta»),
     // con su auditoría en el mismo lote. Con costo inicial, versión 1 inmutable.
+    // Código de barras opcional (GTIN-13 o EAN-8, el mismo formato que los insumos). Su
+    // índice `codigosBarrasUtensilios/{codigo}` es propio: no se mezcla con `codigosBarras`
+    // de los insumos, y el id del documento hace único el código.
+    function utensilCodeOk(id, d) {
+      return !d.keys().hasAny(['codigoBarras'])
+        || (d.codigoBarras is string && d.codigoBarras.matches('^([0-9]{13}|[0-9]{8})$')
+          && existsAfter(docPath('codigosBarrasUtensilios', d.codigoBarras))
+          && getAfter(docPath('codigosBarrasUtensilios', d.codigoBarras)).data.utensilioId == id);
+    }
     function validUtensilNew(id, d) {
       return d.keys().hasOnly(['nombre', 'disponible', 'enUso', 'stockMinimo', 'activo', 'versionCosto',
-          'ultimaAuditoriaId', 'creadoEn', 'actualizadoEn'])
+          'ultimaAuditoriaId', 'creadoEn', 'actualizadoEn', 'codigoBarras'])
+        && utensilCodeOk(id, d)
         && d.keys().hasAll(['nombre', 'disponible', 'enUso', 'stockMinimo', 'activo', 'versionCosto',
           'ultimaAuditoriaId', 'creadoEn', 'actualizadoEn'])
         && inventoryName(d.nombre, 2, 60)
@@ -1701,7 +1805,8 @@ service cloud.firestore {
     }
     function utensilEdit(id, before, after) {
       return after.diff(before).affectedKeys().hasOnly(['nombre', 'stockMinimo', 'activo', 'versionCosto',
-          'ultimaAuditoriaId', 'actualizadoEn'])
+          'ultimaAuditoriaId', 'actualizadoEn', 'codigoBarras'])
+        && (after.get('codigoBarras', '') == before.get('codigoBarras', '') || utensilCodeOk(id, after))
         && inventoryName(after.nombre, 2, 60) && utensilInt(after.stockMinimo) && after.activo is bool
         && (after.versionCosto == before.versionCosto
           || (after.versionCosto == before.versionCosto + 1 && existsAfter(docPath('costosUtensilios', id + '_' + string(after.versionCosto)))))
@@ -1721,6 +1826,20 @@ service cloud.firestore {
         && after.disponible == before.disponible + m.deltaDisponible
         && after.enUso == before.enUso + m.deltaEnUso
         && m.disponibleResultante == after.disponible && m.enUsoResultante == after.enUso;
+    }
+    match /codigosBarrasUtensilios/{code} {
+      allow read: if canUtensils();
+      allow create: if isAdmin()
+        && code.matches('^([0-9]{13}|[0-9]{8})$')
+        && request.resource.data.keys().hasOnly(['utensilioId', 'creadoEn'])
+        && request.resource.data.keys().hasAll(['utensilioId', 'creadoEn'])
+        && request.resource.data.creadoEn == request.time
+        && request.resource.data.utensilioId is string
+        && getAfter(docPath('utensilios', request.resource.data.utensilioId)).data.get('codigoBarras', '') == code;
+      // Se libera solo cuando el utensilio ya no usa ese código (cambio o retiro).
+      allow delete: if isAdmin()
+        && getAfter(docPath('utensilios', resource.data.utensilioId)).data.get('codigoBarras', '') != code;
+      allow update: if false;
     }
     match /utensilios/{id} {
       allow read: if canUtensils();

@@ -5,6 +5,7 @@ import '../../../core/validators/validators.dart';
 import '../../../core/widgets/app_dialog.dart';
 import '../../../core/widgets/form_kit.dart';
 import '../../../core/widgets/app_dropdown.dart';
+import '../../../core/l10n/l10n.dart';
 
 class CorrectionInput {
   const CorrectionInput(this.fecha, this.tipo, this.motivo);
@@ -46,7 +47,7 @@ class _CorrectionRequestDialogState extends State<CorrectionRequestDialog> {
   Widget build(BuildContext context) {
     return AppDialog(
       icon: Icons.edit_calendar_outlined,
-      title: const Text('Solicitar corrección'),
+      title: Text(context.l10n.attendanceSolicitarCorreccion),
       content: Form(
         key: _formKey,
         child: SingleChildScrollView(
@@ -55,7 +56,7 @@ class _CorrectionRequestDialogState extends State<CorrectionRequestDialog> {
             children: [
               ListTile(
                 contentPadding: EdgeInsets.zero,
-                title: const Text('Fecha'),
+                title: Text(context.l10n.attendanceFecha),
                 subtitle: Text(LimaTime.dateKey(_date)),
                 trailing: const Icon(Icons.calendar_today),
                 onTap: () async {
@@ -72,13 +73,21 @@ class _CorrectionRequestDialogState extends State<CorrectionRequestDialog> {
               ),
               AppDropdown<String>(
                 initialValue: _tipo,
-                decoration: const InputDecoration(labelText: 'Qué corregir'),
-                items: const [
-                  DropdownMenuItem(value: 'entrada', child: Text('Entrada')),
-                  DropdownMenuItem(value: 'salida', child: Text('Salida')),
+                decoration: InputDecoration(
+                  labelText: context.l10n.attendanceQueCorregir,
+                ),
+                items: [
+                  DropdownMenuItem(
+                    value: 'entrada',
+                    child: Text(context.l10n.attendanceEntrada),
+                  ),
+                  DropdownMenuItem(
+                    value: 'salida',
+                    child: Text(context.l10n.attendanceSalida),
+                  ),
                   DropdownMenuItem(
                     value: 'ambas',
-                    child: Text('Entrada y salida'),
+                    child: Text(context.l10n.attendanceEntradaYSalida),
                   ),
                 ],
                 onChanged: (v) => setState(() => _tipo = v!),
@@ -87,7 +96,9 @@ class _CorrectionRequestDialogState extends State<CorrectionRequestDialog> {
                 controller: _motivo,
                 maxLines: 3,
                 maxLength: 500,
-                decoration: const InputDecoration(labelText: 'Motivo'),
+                decoration: InputDecoration(
+                  labelText: context.l10n.attendanceMotivo,
+                ),
                 validator: Validators.motivo,
               ),
             ],
@@ -97,7 +108,7 @@ class _CorrectionRequestDialogState extends State<CorrectionRequestDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text('Cancelar'),
+          child: Text(context.l10n.commonCancel),
         ),
         FilledButton(
           onPressed: () {
@@ -113,7 +124,7 @@ class _CorrectionRequestDialogState extends State<CorrectionRequestDialog> {
               ),
             );
           },
-          child: const Text('Enviar'),
+          child: Text(context.l10n.attendanceEnviar),
         ),
       ],
     );

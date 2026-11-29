@@ -4,7 +4,10 @@ import '../../../core/config/firestore_paths.dart';
 import '../../../core/error/app_failure.dart';
 import '../../tables/repositories/group_dissolution.dart';
 import '../models/cash_models.dart';
+import '../models/payment_plan.dart';
+import '../models/receipt_request.dart';
 import 'cash_repository.dart';
+import '../../../core/l10n/current_l10n.dart';
 
 class FirestoreCashRepository implements CashRepository {
   FirestoreCashRepository(this._db);
@@ -20,7 +23,7 @@ class FirestoreCashRepository implements CashRepository {
       _db.collection(FirestorePaths.usuarios).doc(uid),
     )).data();
     if (profile == null) {
-      throw const AppFailure('No se encontró tu perfil.');
+      throw AppFailure(currentL10n.msgCashierNoSeEncontroTu);
     }
     return profile['nombre'] as String;
   }
@@ -75,7 +78,7 @@ class FirestoreCashRepository implements CashRepository {
     final ref = _boxes.doc();
     await _db.runTransaction((tx) async {
       if ((await tx.get(_lock)).exists) {
-        throw const AppFailure('Ya hay una caja abierta.');
+        throw AppFailure(currentL10n.msgCashierYaHayUnaCaja);
       }
       final name = await _nameOf(tx, actorUid);
       tx.set(ref, {
@@ -106,7 +109,7 @@ class FirestoreCashRepository implements CashRepository {
   }) => _db.runTransaction((tx) async {
     final lock = (await tx.get(_lock)).data();
     if (lock == null || lock['cajaId'] != boxId) {
-      throw const AppFailure('La caja ya no está abierta.');
+      throw AppFailure(currentL10n.msgCashierLaCajaYaNo);
     }
     tx.set(_db.collection(FirestorePaths.movimientosCaja).doc(), {
       'cajaId': boxId,
@@ -122,26 +125,25 @@ class FirestoreCashRepository implements CashRepository {
   @override
   Future<void> charge({
     required String orderId,
-    required int totalCents,
-    required PaymentMethod method,
-    required int receivedCents,
+    required PaymentPlan plan,
     required String actorUid,
+    ReceiptRequest? receipt,
   }) => _db.runTransaction((tx) async {
     final orderRef = _db.collection(FirestorePaths.pedidos).doc(orderId);
     final payRef = _db.collection(FirestorePaths.pagos).doc(orderId);
     final lock = (await tx.get(_lock)).data();
     if (lock == null) {
-      throw const AppFailure('Abre la caja antes de cobrar.');
+      throw AppFailure(currentL10n.msgCashierAbreLaCajaAntes);
     }
     if ((await tx.get(payRef)).exists) {
-      throw const AppFailure('Este pedido ya fue cobrado.');
+      throw AppFailure(currentL10n.msgCashierEstePedidoYaFue);
     }
     final order = (await tx.get(orderRef)).data();
     if (order == null || order['estado'] != 'registrado') {
-      throw const AppFailure('El pedido ya no está pendiente de cobro.');
+      throw AppFailure(currentL10n.msgCashierElPedidoYaNo);
     }
     if (order['estadoCocina'] != 'entregado') {
-      throw const AppFailure('El pedido aún no fue entregado en la mesa.');
+      throw AppFailure(currentL10n.msgCashierElPedidoAunNo);
     }
     // Un pedido sin mesa (mesaId vacío) se cobra sin leer ni liberar ninguna mesa.
     final tableId = order['mesaId'] as String;
@@ -150,7 +152,7 @@ class FirestoreCashRepository implements CashRepository {
         : _db.collection(FirestorePaths.mesas).doc(tableId);
     final table = tableRef == null ? null : (await tx.get(tableRef)).data();
     if (tableRef != null && table?['pedidoActivo'] != orderId) {
-      throw const AppFailure('La mesa no está vinculada a este pedido.');
+      throw AppFailure(currentL10n.msgCashierLaMesaNoEsta);
     }
     // Cobrar el pedido de un grupo de mesas también lo separa.
     final group = tableRef == null
@@ -168,10 +170,12 @@ class FirestoreCashRepository implements CashRepository {
       'pedidoId': orderId,
       'mesaId': order['mesaId'],
       'cajaId': lock['cajaId'],
-      'total': totalCents,
-      'metodo': method.name,
-      'recibido': method.isCash ? receivedCents : totalCents,
-      'vuelto': method.isCash ? receivedCents - totalCents : 0,
+      'total': plan.total,
+      'metodo': plan.single?.name ?? 'mixto',
+      'desglose': {for (final e in plan.lines.entries) e.key.name: e.value},
+      'recibido': plan.receivedTotal,
+      'vuelto': plan.change,
+      if (receipt != null) 'comprobante': receipt.toMap(),
       'cobradoPor': actorUid,
       'cobradoPorNombre': name,
       'creadoEn': FieldValue.serverTimestamp(),
@@ -197,7 +201,7 @@ class FirestoreCashRepository implements CashRepository {
   }) => _db.runTransaction((tx) async {
     final lock = (await tx.get(_lock)).data();
     if (lock == null || lock['cajaId'] != boxId) {
-      throw const AppFailure('Esta caja ya fue cerrada.');
+      throw AppFailure(currentL10n.msgCashierEstaCajaYaFue);
     }
     final boxRef = _boxes.doc(boxId);
     final expected = summary.expectedCash;

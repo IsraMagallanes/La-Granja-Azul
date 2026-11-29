@@ -12,6 +12,7 @@ import '../models/staff_member.dart';
 import '../services/restriction_service.dart';
 import '../../../core/widgets/app_dialog.dart';
 import '../../../core/widgets/form_kit.dart';
+import '../../../core/l10n/l10n.dart';
 
 final restrictionServiceProvider = Provider<RestrictionService>(
   (ref) => RestrictionService(
@@ -35,14 +36,16 @@ class RestrictionsScreen extends ConsumerWidget {
     return Scaffold(
       floatingActionButton: FloatingActionButton.extended(
         icon: const Icon(Icons.block),
-        label: const Text('Nueva restricción'),
+        label: Text(context.l10n.staffNuevaRestriccion),
         onPressed: () => _establish(context, ref, actor),
       ),
       body: items.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => Center(child: Text(ErrorMapper.map(e).message)),
         data: (list) => list.isEmpty
-            ? const Center(child: Text('No hay restricciones registradas.'))
+            ? Center(
+                child: Text(context.l10n.staffNoHayRestriccionesRegistradas),
+              )
             : ListView(
                 padding: const EdgeInsets.only(bottom: 88),
                 children: [
@@ -56,7 +59,7 @@ class RestrictionsScreen extends ConsumerWidget {
                         r.activa
                             ? 'Activa · revisar el ${r.revisarEn}'
                                   '${r.needsReview(DateTime.now()) ? ' (REVISIÓN PENDIENTE)' : ''}'
-                            : 'Levantada',
+                            : context.l10n.staffLevantada2,
                       ),
                       onTap: () => _detail(context, ref, actor, r),
                     ),
@@ -112,13 +115,15 @@ class RestrictionsScreen extends ConsumerWidget {
       context: context,
       builder: (_) => AppDialog(
         icon: Icons.block_outlined,
-        title: Text('Restricción · ${r.documento}'),
+        title: Text(context.l10n.staffRestriccion(r.documento)),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              r.activa ? 'Activa. Revisar el ${r.revisarEn}.' : 'Levantada.',
+              r.activa
+                  ? context.l10n.staffActivaRevisarEl(r.revisarEn)
+                  : context.l10n.staffLevantada,
             ),
             const SizedBox(height: 8),
             Text('Última justificación (confidencial):\n${why ?? '—'}'),
@@ -127,8 +132,8 @@ class RestrictionsScreen extends ConsumerWidget {
               TextField(
                 controller: controller,
                 maxLines: 2,
-                decoration: const InputDecoration(
-                  labelText: 'Justificación para levantarla',
+                decoration: InputDecoration(
+                  labelText: context.l10n.staffJustificacionParaLevantarla,
                 ),
               ),
             ],
@@ -137,12 +142,12 @@ class RestrictionsScreen extends ConsumerWidget {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text('Cerrar'),
+            child: Text(context.l10n.attendanceCerrar),
           ),
           if (r.activa)
             FilledButton(
               onPressed: () => Navigator.pop(context, true),
-              child: const Text('Levantar'),
+              child: Text(context.l10n.staffLevantar),
             ),
         ],
       ),
@@ -186,7 +191,7 @@ class _EstablishDialogState extends State<_EstablishDialog> {
     return AppDialog(
       icon: Icons.block_outlined,
       tone: AppDialogTone.danger,
-      title: const Text('Restricción de recontratación'),
+      title: Text(context.l10n.staffRestriccionDeRecontratacion),
       content: Form(
         key: _formKey,
         child: SingleChildScrollView(
@@ -195,8 +200,8 @@ class _EstablishDialogState extends State<_EstablishDialog> {
             children: [
               TextFormField(
                 controller: _doc,
-                decoration: const InputDecoration(
-                  labelText: 'DNI o carné de extranjería',
+                decoration: InputDecoration(
+                  labelText: context.l10n.staffDniOCarneDe,
                 ),
                 validator: RestrictionService.validateDocument,
               ),
@@ -204,14 +209,14 @@ class _EstablishDialogState extends State<_EstablishDialog> {
                 controller: _why,
                 maxLines: 3,
                 maxLength: 1000,
-                decoration: const InputDecoration(
-                  labelText: 'Justificación (confidencial)',
+                decoration: InputDecoration(
+                  labelText: context.l10n.staffJustificacionConfidencial,
                 ),
                 validator: Validators.motivo,
               ),
               ListTile(
                 contentPadding: EdgeInsets.zero,
-                title: const Text('Fecha de revisión'),
+                title: Text(context.l10n.staffFechaDeRevision),
                 subtitle: Text(StaffMember.formatDate(_review)),
                 trailing: const Icon(Icons.calendar_today),
                 onTap: () async {
@@ -231,7 +236,7 @@ class _EstablishDialogState extends State<_EstablishDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text('Cancelar'),
+          child: Text(context.l10n.commonCancel),
         ),
         FilledButton(
           onPressed: () {
@@ -242,7 +247,7 @@ class _EstablishDialogState extends State<_EstablishDialog> {
               review: _review,
             ));
           },
-          child: const Text('Guardar'),
+          child: Text(context.l10n.commonSave),
         ),
       ],
     );

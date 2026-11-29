@@ -7,6 +7,7 @@ import '../models/status_change.dart';
 import '../../../core/widgets/app_dialog.dart';
 import '../../../core/widgets/form_kit.dart';
 import '../../../core/widgets/app_dropdown.dart';
+import '../../../core/l10n/l10n.dart';
 
 /// Modal obligatorio para suspender, dar de baja o reactivar: exige el tipo de
 /// motivo, el motivo escrito y una confirmación explícita.
@@ -92,23 +93,22 @@ class _StatusChangeDialogState extends State<StatusChangeDialog> {
                 const SizedBox(height: 4),
                 Text(
                   _reactivating
-                      ? 'Recupera el acceso a la aplicación.'
-                      : 'Bloquea el acceso a la aplicación. La cuenta y el '
-                            'historial se conservan.',
+                      ? context.l10n.staffRecuperaElAccesoA
+                      : context.l10n.staffBloqueaElAccesoA,
                 ),
                 const SizedBox(height: 16),
                 if (!_reactivating)
                   AppDropdown<LeaveReason>(
                     initialValue: _reason,
-                    decoration: const InputDecoration(
-                      labelText: 'Tipo de motivo',
+                    decoration: InputDecoration(
+                      labelText: context.l10n.staffTipoDeMotivo,
                     ),
                     items: [
                       for (final r in _options)
                         DropdownMenuItem(value: r, child: Text(r.label)),
                     ],
                     validator: (v) =>
-                        v == null ? 'Selecciona un motivo.' : null,
+                        v == null ? context.l10n.staffSeleccionaUnMotivo : null,
                     onChanged: (v) => setState(() => _reason = v),
                   ),
                 const SizedBox(height: 12),
@@ -116,9 +116,9 @@ class _StatusChangeDialogState extends State<StatusChangeDialog> {
                   controller: _detail,
                   maxLines: 4,
                   maxLength: 1000,
-                  decoration: const InputDecoration(
-                    labelText: 'Motivo (confidencial)',
-                    helperText: 'Solo lo verá el Superadmin.',
+                  decoration: InputDecoration(
+                    labelText: context.l10n.staffMotivoConfidencial,
+                    helperText: context.l10n.staffSoloLoVeraEl,
                   ),
                   validator: Validators.motivo,
                 ),
@@ -126,7 +126,7 @@ class _StatusChangeDialogState extends State<StatusChangeDialog> {
                   contentPadding: EdgeInsets.zero,
                   value: _confirmed,
                   onChanged: (v) => setState(() => _confirmed = v ?? false),
-                  title: const Text('Confirmo que deseo realizar esta acción.'),
+                  title: Text(context.l10n.staffConfirmoQueDeseoRealizar),
                 ),
               ],
             ),
@@ -136,11 +136,15 @@ class _StatusChangeDialogState extends State<StatusChangeDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text('Cancelar'),
+          child: Text(context.l10n.commonCancel),
         ),
         FilledButton(
           onPressed: _confirmed ? _submit : null,
-          child: Text(_reactivating ? 'Reactivar' : 'Confirmar'),
+          child: Text(
+            _reactivating
+                ? context.l10n.staffReactivar
+                : context.l10n.orderConfirmar,
+          ),
         ),
       ],
     );

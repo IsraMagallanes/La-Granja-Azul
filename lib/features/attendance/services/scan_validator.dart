@@ -2,6 +2,7 @@ import '../../roles/models/permission.dart';
 import '../../roles/models/user_role.dart';
 import '../../roles/services/permission_service.dart';
 import '../models/attendance_models.dart';
+import '../../../core/l10n/current_l10n.dart';
 
 /// Quién genera y quién escanea el QR de asistencia. Deriva de la matriz de
 /// permisos (única fuente de verdad); `firestore.rules` aplica lo mismo.
@@ -67,28 +68,24 @@ class ScanValidator {
     AttendanceState? state,
   }) {
     if (!_policy.canScan(scannerRole)) {
-      return const ScanRejected('Tu rol no registra asistencia con QR.');
+      return ScanRejected(currentL10n.attendanceTuRolNoRegistraAsistencia);
     }
-    if (token == null) return const ScanRejected('QR no válido.');
+    if (token == null) return ScanRejected(currentL10n.msgAttendanceQrNoValido);
     if (token.isExpiredAt(now)) {
-      return const ScanRejected('El QR venció. Pide que se muestre uno nuevo.');
+      return ScanRejected(currentL10n.msgAttendanceElQrVencioPide);
     }
     if (token.generadorUid == scannerUid) {
-      return const ScanRejected('No puedes escanear tu propio QR.');
+      return ScanRejected(currentL10n.msgAttendanceNoPuedesEscanearTu);
     }
     if (!_policy.canScanFrom(scannerRole, token.generadorRol)) {
-      return const ScanRejected(
-        'Con tu rol solo puedes registrarte con un QR de Administración.',
-      );
+      return ScanRejected(currentL10n.msgAttendanceConTuRolSolo);
     }
     if (state?.tokenId == token.id) {
-      return const ScanRejected(
-        'Ya usaste este QR. Espera a que se muestre uno nuevo.',
-      );
+      return ScanRejected(currentL10n.msgAttendanceYaUsasteEsteQr);
     }
     final open = state?.abierta ?? false;
     if (open && state?.asistenciaId == null) {
-      return const ScanRejected('La jornada abierta no tiene registro.');
+      return ScanRejected(currentL10n.msgAttendanceLaJornadaAbiertaNo);
     }
     return ScanProceed(token, open ? PunchType.salida : PunchType.entrada);
   }

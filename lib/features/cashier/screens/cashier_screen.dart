@@ -17,15 +17,24 @@ import '../controllers/cash_providers.dart';
 import '../widgets/charge_dialog.dart';
 import 'cash_view.dart';
 import 'sales_views.dart';
+import '../../../core/l10n/l10n.dart';
+import '../../../core/l10n/current_l10n.dart';
 
 enum CashSection {
-  charge('Cobrar', Icons.point_of_sale),
-  box('Caja', Icons.account_balance_wallet),
-  sales('Ventas', Icons.bar_chart),
-  history('Historial', Icons.history);
+  charge(Icons.point_of_sale),
+  box(Icons.account_balance_wallet),
+  sales(Icons.bar_chart),
+  history(Icons.history);
 
-  const CashSection(this.label, this.icon);
-  final String label;
+  const CashSection(this.icon);
+
+  /// Etiqueta en el idioma activo.
+  String get label => switch (this) {
+    charge => currentL10n.enumCashSectionCharge,
+    box => currentL10n.enumCashSectionBox,
+    sales => currentL10n.enumCashSectionSales,
+    history => currentL10n.enumCashSectionHistory,
+  };
   final IconData icon;
 }
 
@@ -68,7 +77,9 @@ class _CashierScreenState extends ConsumerState<CashierScreen> {
                 leading: Padding(
                   padding: const EdgeInsets.only(top: 8, bottom: 4),
                   child: StatusPill(
-                    box == null ? 'Caja cerrada' : 'Caja abierta',
+                    box == null
+                        ? context.l10n.cashierCajaCerrada
+                        : context.l10n.cashierCajaAbierta,
                     tone: box == null ? StatusTone.neutral : StatusTone.success,
                   ),
                 ),
@@ -138,35 +149,33 @@ class ChargeView extends ConsumerWidget {
         return PageBody(
           child: ListView(
             children: [
-              const SectionHeader(
-                title: 'Cobrar',
-                subtitle: 'Pedidos entregados en mesa. Al cobrar, la mesa queda libre.',
+              SectionHeader(
+                title: context.l10n.cashierCobrar,
+                subtitle: context.l10n.cashierPedidosEntregadosEnMesaAl,
               ),
               if (box.value == null)
                 Card(
                   color: AppColors.warnBg,
                   child: ListTile(
                     leading: Icon(Icons.lock, color: AppColors.warnFg),
-                    title: const Text(
-                      'La caja está cerrada: ábrela para cobrar.',
-                    ),
+                    title: Text(context.l10n.cashierLaCajaEstaCerrada2),
                     trailing: TextButton(
                       onPressed: onOpenBox,
-                      child: const Text('Ir a Caja'),
+                      child: Text(context.l10n.cashierIrACaja),
                     ),
                   ),
                 ),
               if (ready.isEmpty)
-                const StateMessage(
+                StateMessage(
                   icon: Icons.point_of_sale,
-                  title: 'No hay pedidos entregados por cobrar.',
+                  title: context.l10n.cashierNoHayPedidosEntregadosPor,
                 ),
               for (final o in ready)
                 _ChargeRow(order: o, canCharge: box.value != null),
               if (inProgress.isNotEmpty) ...[
                 const SizedBox(height: 16),
-                const Text(
-                  'Aún no entregados',
+                Text(
+                  context.l10n.cashierAunNoEntregados,
                   style: TextStyle(fontWeight: FontWeight.w800),
                 ),
                 const SizedBox(height: 6),
@@ -174,7 +183,9 @@ class ChargeView extends ConsumerWidget {
                   ListTile(
                     leading: const Icon(Icons.hourglass_bottom),
                     title: Text('${o.placeLabel} · ${o.waiterName}'),
-                    subtitle: Text('Cocina: ${o.kitchen?.label ?? '—'}'),
+                    subtitle: Text(
+                      context.l10n.orderKitchenLine(o.kitchen?.label ?? '—'),
+                    ),
                     onTap: () => showOrderDetail(context, o.id),
                   ),
               ],
@@ -194,6 +205,26 @@ class _ChargeRow extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final items = ref.watch(orderItemsProvider(order.id)).value;
+    final narrow =
+        MediaQuery.sizeOf(context).width < 600 ||
+        MediaQuery.textScalerOf(context).scale(14) > 19;
+    final actions = <Widget>[
+      Text(
+        items == null ? '…' : context.money(orderTotal(items)),
+        style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.blue),
+      ),
+      const SizedBox(width: 12),
+      FilledButton(
+        onPressed: canCharge
+            ? () => showDialog<void>(
+                context: context,
+                barrierDismissible: false,
+                builder: (_) => ChargeDialog(order: order),
+              )
+            : null,
+        child: Text(context.l10n.cashierCobrar),
+      ),
+    ];
     return Card(
       margin: const EdgeInsets.only(bottom: 10),
       child: ListTile(
@@ -211,32 +242,35 @@ class _ChargeRow extends ConsumerWidget {
           order.placeLabel,
           style: const TextStyle(fontWeight: FontWeight.w800),
         ),
-        subtitle: Text(
-          '${order.itemCount} platos · Atendió ${order.waiterName}',
-        ),
-        trailing: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              items == null ? '…' : context.money(orderTotal(items)),
-              style: TextStyle(
-                fontWeight: FontWeight.w800,
-                color: AppColors.blue,
+        subtitle: narrow
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    context.l10n.cashierPlatosAtendio(
+                      order.itemCount,
+                      order.waiterName,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 12,
+                    runSpacing: 8,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: actions,
+                  ),
+                ],
+              )
+            : Text(
+                context.l10n.cashierPlatosAtendio(
+                  order.itemCount,
+                  order.waiterName,
+                ),
               ),
-            ),
-            const SizedBox(width: 12),
-            FilledButton(
-              onPressed: canCharge
-                  ? () => showDialog<void>(
-                      context: context,
-                      barrierDismissible: false,
-                      builder: (_) => ChargeDialog(order: order),
-                    )
-                  : null,
-              child: const Text('Cobrar'),
-            ),
-          ],
-        ),
+        trailing: narrow
+            ? null
+            : Row(mainAxisSize: MainAxisSize.min, children: actions),
+        isThreeLine: narrow,
         onTap: () => showOrderDetail(context, order.id),
       ),
     );

@@ -12,19 +12,20 @@ import '../../orders/widgets/order_async_view.dart';
 import '../controllers/inventory_providers.dart';
 import '../models/inventory_models.dart';
 import '../widgets/inventory_dialogs.dart';
+import '../../../core/l10n/l10n.dart';
 
 /// Proveedores y compras. Solo Admin y Superadmin (ruta `/app/compras`).
 class PurchasingScreen extends StatelessWidget {
   const PurchasingScreen({super.key});
 
-  static const _tabs = [
-    ('Compras', Icons.shopping_cart),
-    ('Proveedores', Icons.local_shipping),
+  static List<(String, IconData)> _tabsOf(BuildContext context) => [
+    (context.l10n.purchasingTabPurchases, Icons.shopping_cart),
+    (context.l10n.purchasingTabSuppliers, Icons.local_shipping),
   ];
 
   @override
   Widget build(BuildContext context) => DefaultTabController(
-    length: _tabs.length,
+    length: _tabsOf(context).length,
     child: Column(
       children: [
         Material(
@@ -32,7 +33,10 @@ class PurchasingScreen extends StatelessWidget {
           child: TabBar(
             isScrollable: true,
             tabAlignment: TabAlignment.start,
-            tabs: [for (final t in _tabs) Tab(icon: Icon(t.$2), text: t.$1)],
+            tabs: [
+              for (final t in _tabsOf(context))
+                Tab(icon: Icon(t.$2), text: t.$1),
+            ],
           ),
         ),
         const Expanded(
@@ -53,9 +57,9 @@ class SuppliersTab extends ConsumerWidget {
     builder: (list) => PageBody(
       child: ListView(
         children: [
-          const SectionHeader(
-            title: 'Proveedores',
-            subtitle: 'No se borran: se desactivan para conservar el historial de compras.',
+          SectionHeader(
+            title: context.l10n.inventoryProveedores,
+            subtitle: context.l10n.inventoryNoSeBorranSeDesactivan,
           ),
           Align(
             alignment: Alignment.centerLeft,
@@ -63,14 +67,14 @@ class SuppliersTab extends ConsumerWidget {
               icon: const Icon(Icons.add),
               onPressed: () =>
                   showActionDialog(context, const SupplierDialog()),
-              label: const Text('Nuevo proveedor'),
+              label: Text(context.l10n.inventoryNuevoProveedor),
             ),
           ),
           const SizedBox(height: 12),
           if (list.isEmpty)
-            const StateMessage(
+            StateMessage(
               icon: Icons.local_shipping,
-              title: 'Aún no hay proveedores.',
+              title: context.l10n.inventoryAunNoHayProveedores,
             ),
           for (final s in list)
             Card(
@@ -90,9 +94,12 @@ class SuppliersTab extends ConsumerWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     if (!s.active)
-                      const StatusPill('Inactivo', tone: StatusTone.neutral),
+                      StatusPill(
+                        context.l10n.inventoryInactivo,
+                        tone: StatusTone.neutral,
+                      ),
                     IconButton(
-                      tooltip: 'Editar',
+                      tooltip: context.l10n.inventoryEditar,
                       icon: const Icon(Icons.edit),
                       onPressed: () => showActionDialog(
                         context,
@@ -119,9 +126,9 @@ class PurchasesTab extends ConsumerWidget {
     builder: (list) => PageBody(
       child: ListView(
         children: [
-          const SectionHeader(
-            title: 'Compras',
-            subtitle: 'Al recibir una compra el stock sube y el costo de cada insumo se actualiza.',
+          SectionHeader(
+            title: context.l10n.navPurchasing,
+            subtitle: context.l10n.inventoryAlRecibirUnaCompraEl,
           ),
           Align(
             alignment: Alignment.centerLeft,
@@ -129,14 +136,14 @@ class PurchasesTab extends ConsumerWidget {
               icon: const Icon(Icons.add_shopping_cart),
               onPressed: () =>
                   showActionDialog(context, const PurchaseDialog()),
-              label: const Text('Nueva compra'),
+              label: Text(context.l10n.inventoryNuevaCompra),
             ),
           ),
           const SizedBox(height: 12),
           if (list.isEmpty)
-            const StateMessage(
+            StateMessage(
               icon: Icons.shopping_cart,
-              title: 'Aún no hay compras.',
+              title: context.l10n.inventoryAunNoHayCompras,
             ),
           for (final p in list) _PurchaseCard(purchase: p),
         ],
@@ -183,7 +190,8 @@ class _PurchaseCard extends ConsumerWidget {
               Text(
                 '• ${Qty.format(l.qty)} ${l.name} × ${context.money(l.unitCost)}',
               ),
-            if (p.cancelReason != null) Text('Motivo: ${p.cancelReason}'),
+            if (p.cancelReason != null)
+              Text(context.l10n.inventoryMotivo(p.cancelReason!)),
             if (p.status == PurchaseStatus.pendiente)
               Padding(
                 padding: const EdgeInsets.only(top: 8),
@@ -191,7 +199,7 @@ class _PurchaseCard extends ConsumerWidget {
                   spacing: 8,
                   children: [
                     OperationButton(
-                      label: 'Recibir compra',
+                      label: context.l10n.inventoryRecibirCompra,
                       onPressed: () => ref
                           .read(inventoryServiceProvider)
                           .receivePurchase(
@@ -205,7 +213,7 @@ class _PurchaseCard extends ConsumerWidget {
                         context,
                         CancelPurchaseDialog(purchase: p),
                       ),
-                      child: const Text('Cancelar'),
+                      child: Text(context.l10n.commonCancel),
                     ),
                   ],
                 ),

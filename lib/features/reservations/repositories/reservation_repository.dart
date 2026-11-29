@@ -1,5 +1,7 @@
 import '../models/reservation.dart';
 
+/// Contrato de acceso a datos de las reservaciones. Lo implementa
+/// [FirestoreReservationRepository].
 abstract interface class ReservationRepository {
   Stream<List<Reservation>> watchReservations();
   Future<void> create(

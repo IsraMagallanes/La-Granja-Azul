@@ -1,5 +1,7 @@
 import '../models/app_user.dart';
 
+/// Contrato de acceso al perfil del usuario autenticado. Lo implementa
+/// [FirestoreUserRepository].
 abstract interface class UserRepository {
   /// Emite el perfil del usuario (o `null` si no existe / es inválido) cada
   /// vez que cambia en el servidor.

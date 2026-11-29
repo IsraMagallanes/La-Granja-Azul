@@ -1,5 +1,7 @@
 import '../models/restaurant_table.dart';
 
+/// Contrato de acceso a datos de las mesas, incluida la unión y separación.
+/// Lo implementa [FirestoreTableRepository].
 abstract interface class TableRepository {
   Stream<List<RestaurantTable>> watchTables();
   Future<void> saveTable(

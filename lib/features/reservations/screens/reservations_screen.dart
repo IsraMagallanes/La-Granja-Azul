@@ -14,14 +14,20 @@ import '../../orders/widgets/order_detail.dart';
 import '../controllers/reservation_providers.dart';
 import '../models/reservation.dart';
 import '../widgets/reservation_editor.dart';
+import '../../../core/l10n/l10n.dart';
+import '../../../core/l10n/current_l10n.dart';
 
 enum _View {
-  today('Hoy'),
-  upcoming('Próximas'),
-  history('Historial');
+  today,
+  upcoming,
+  history;
 
-  const _View(this.label);
-  final String label;
+  /// Etiqueta en el idioma activo.
+  String get label => switch (this) {
+    today => currentL10n.enumViewToday,
+    upcoming => currentL10n.enumViewUpcoming,
+    history => currentL10n.enumViewHistory,
+  };
 }
 
 StatusTone reservationTone(ReservationStatus status) => switch (status) {
@@ -63,7 +69,7 @@ class _ReservationsScreenState extends ConsumerState<ReservationsScreen> {
   Widget build(BuildContext context) {
     final session = ref.watch(sessionProvider).value;
     if (session is! Authenticated) {
-      return const Center(child: Text('Inicia sesión para ver reservaciones.'));
+      return Center(child: Text(context.l10n.reservationIniciaSesionParaVer));
     }
     final canManage = OrderPolicy.canOpen(session.user);
     final now = DateTime.now();
@@ -77,16 +83,16 @@ class _ReservationsScreenState extends ConsumerState<ReservationsScreen> {
             children: [
               Row(
                 children: [
-                  const Expanded(
+                  Expanded(
                     child: SectionHeader(
-                      title: 'Reservaciones',
-                      subtitle: 'Horas en Lima. Cada reservación ocupa la mesa 2 horas.',
+                      title: context.l10n.navReservations,
+                      subtitle: context.l10n.reservationHorasEnLimaCada,
                     ),
                   ),
                   if (canManage)
                     FilledButton.icon(
                       icon: const Icon(Icons.add),
-                      label: const Text('Nueva reservación'),
+                      label: Text(context.l10n.reservationNuevaReservacion),
                       onPressed: () => showDialog<void>(
                         context: context,
                         barrierDismissible: false,
@@ -108,9 +114,9 @@ class _ReservationsScreenState extends ConsumerState<ReservationsScreen> {
               ),
               const SizedBox(height: 12),
               if (shown.isEmpty)
-                const StateMessage(
+                StateMessage(
                   icon: Icons.event_seat,
-                  title: 'No hay reservaciones en esta vista.',
+                  title: context.l10n.reservationNoHayReservacionesEnEsta,
                 ),
               for (final r in shown)
                 Padding(
@@ -154,7 +160,10 @@ class _ReservationCard extends ConsumerWidget {
               children: [
                 Expanded(
                   child: Text(
-                    'Mesa ${r.tableId} · ${LimaTime.formatDateTime(r.at)}',
+                    context.l10n.reservationMesa2(
+                      r.tableId,
+                      LimaTime.formatDateTime(r.at),
+                    ),
                     style: const TextStyle(
                       fontWeight: FontWeight.w800,
                       fontSize: 16,
@@ -169,29 +178,34 @@ class _ReservationCard extends ConsumerWidget {
               '${r.customer} · ${r.partySize} personas · ${r.phone}',
               style: TextStyle(color: AppColors.inkMuted),
             ),
-            if (r.notes.isNotEmpty) Text('Notas: ${r.notes}'),
+            if (r.notes.isNotEmpty)
+              Text(context.l10n.reservationNotas(r.notes)),
             if (r.cancelReason != null)
-              Text('Motivo de cancelación: ${r.cancelReason}'),
+              Text(
+                context.l10n.reservationMotivoDeCancelacion(
+                  r.cancelReason ?? '',
+                ),
+              ),
             Text(
-              'Registrada por ${r.createdByName}',
+              context.l10n.reservationRegistradaPor(r.createdByName),
               style: TextStyle(color: AppColors.inkMuted, fontSize: 12),
             ),
             if (r.orderId != null)
               TextButton(
                 onPressed: () => showOrderDetail(context, r.orderId!),
-                child: const Text('Ver pedido'),
+                child: Text(context.l10n.reservationVerPedido),
               ),
             if (canManage && r.status.open)
               Wrap(
                 children: [
                   if (r.status == ReservationStatus.pendiente)
                     OperationButton(
-                      label: 'Confirmar',
+                      label: context.l10n.orderConfirmar,
                       onPressed: () => service.confirm(r),
                     ),
                   if (r.status == ReservationStatus.confirmada)
                     OperationButton(
-                      label: 'Sentar y abrir pedido',
+                      label: context.l10n.reservationSentarYAbrirPedido,
                       onPressed: () async {
                         final id = await service.seat(r, waiterUid: uid);
                         if (context.mounted) await showOrderDetail(context, id);
@@ -203,20 +217,20 @@ class _ReservationCard extends ConsumerWidget {
                       barrierDismissible: false,
                       builder: (_) => ReservationEditor(reservation: r),
                     ),
-                    child: const Text('Editar'),
+                    child: Text(context.l10n.inventoryEditar),
                   ),
                   if (pastDue)
                     OperationButton(
-                      label: 'No asistió',
+                      label: context.l10n.reservationNoAsistio,
                       onPressed: () => service.markNoShow(r),
                     ),
                   OperationButton(
-                    label: 'Cancelar',
+                    label: context.l10n.commonCancel,
                     onPressed: () async {
                       final reason = await showDialog<String>(
                         context: context,
-                        builder: (_) => const ReasonDialog(
-                          title: '¿Cancelar la reservación?',
+                        builder: (_) => ReasonDialog(
+                          title: context.l10n.reservationCancelarLaReservacion,
                           action: 'Cancelar reservación',
                         ),
                       );

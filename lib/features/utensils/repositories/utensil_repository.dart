@@ -1,6 +1,8 @@
 import '../../users/models/app_user.dart';
 import '../models/utensil_models.dart';
 
+/// Contrato de acceso a datos de utensilios, asignaciones y movimientos.
+/// Lo implementa [FirestoreUtensilRepository].
 abstract interface class UtensilRepository {
   Stream<List<Utensil>> watchUtensils();
   Stream<List<UtensilAssignment>> watchAssignments();
@@ -18,6 +20,8 @@ abstract interface class UtensilRepository {
 
   /// Alta o edición del catálogo con su auditoría (mismo lote). [newUnitCost]
   /// crea una versión de costo nueva (inmutable); null = no cambia el costo.
+  /// [barcode] es el código final del utensilio (canónico); null o vacío = sin
+  /// código. Si ya lo usa otro utensilio se rechaza con un [AppFailure].
   Future<void> saveUtensil(
     AppUser actor, {
     String? id,
@@ -25,7 +29,12 @@ abstract interface class UtensilRepository {
     required int minStock,
     required bool active,
     int? newUnitCost,
+    String? barcode,
   });
+
+  /// Id del utensilio que tiene [code], o null si nadie lo usa (índice propio
+  /// de utensilios, separado del de insumos).
+  Future<String?> utensilIdForBarcode(String code);
 
   /// Registra un movimiento y actualiza existencias y asignación en una sola
   /// transacción (sin stock negativo). En un ajuste, [sign] da el signo.

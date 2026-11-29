@@ -71,6 +71,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   controller: _email,
                   enabled: !loading,
                   keyboardType: TextInputType.emailAddress,
+                  textInputAction: TextInputAction.next,
                   autofillHints: const [AutofillHints.username],
                   decoration: InputDecoration(
                     hintText: context.l10n.emailHint,
@@ -85,6 +86,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   enabled: !loading,
                   obscureText: _obscure,
                   autofillHints: const [AutofillHints.password],
+                  textInputAction: TextInputAction.done,
                   onFieldSubmitted: (_) => _submit(),
                   decoration: InputDecoration(
                     hintText: context.l10n.passwordHint,

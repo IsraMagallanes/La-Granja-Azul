@@ -2,7 +2,7 @@
 
 Guía práctica para trabajadores y administradores del restaurante. No necesitas conocimientos de computación: cada tarea se explica paso a paso.
 
-> **Versión del manual:** 2026-11-27. Describe lo que la aplicación hace hoy. Si algo de este manual no coincide con lo que ves en tu pantalla, avisa a la administración.
+> **Versión del manual:** 2026-11-29. Describe lo que la aplicación hace hoy. Si algo de este manual no coincide con lo que ves en tu pantalla, avisa a la administración.
 
 ---
 
@@ -36,6 +36,7 @@ Guía práctica para trabajadores y administradores del restaurante. No necesita
    - [7.14 Restricciones de recontratación](#714-restricciones-de-recontratación)
    - [7.15 Roles y permisos](#715-roles-y-permisos)
    - [7.16 Auditoría](#716-auditoría)
+   - [7.17 Configuración personal](#717-configuración-personal)
 8. [Un día de trabajo de principio a fin](#8-un-día-de-trabajo-de-principio-a-fin)
 9. [Errores frecuentes y qué hacer](#9-errores-frecuentes-y-qué-hacer)
 10. [Funcionalidades parciales, pendientes y propuestas futuras](#10-funcionalidades-parciales-pendientes-y-propuestas-futuras)
@@ -124,6 +125,10 @@ Tu rol lo define la administración. **Solo verás las pantallas que le correspo
 | Restricciones de recontratación | ✅ Implementado | Solo Superadministrador. Es un aviso, no bloquea. |
 | Roles y permisos | 🟡 Parcial | Solo consulta; no se pueden cambiar permisos desde la app. |
 | Auditoría | ✅ Implementado | Solo Superadministrador, solo lectura. |
+| Ubicación (GPS) en la asistencia y Mapa de asistencia | ✅ Implementado | Reciente: aún sin prueba en el restaurante. Solo en celular con GPS. |
+| Código de barras en Insumos | ✅ Implementado | Reciente: aún sin prueba en el restaurante. Escanear solo en celular. |
+| Pedido sin mesa, «Para llevar», colaborar y unir mesas | ✅ Implementado | Reciente: aún sin prueba en el restaurante. |
+| Configuración personal (apariencia, idioma, país y moneda) | ✅ Implementado | Disponible para todos los roles. |
 
 El detalle de lo pendiente está en la [sección 10](#10-funcionalidades-parciales-pendientes-y-propuestas-futuras).
 
@@ -257,6 +262,22 @@ Además: **no puedes escanear tu propio QR**.
 | «No se pudo usar la cámara» | Revisa el permiso de cámara del celular. |
 
 > En **Windows** no hay lector de QR por cámara. La asistencia con QR está pensada para el **celular**.
+
+#### Ubicación al registrar la asistencia ✅
+
+Al escanear el QR la aplicación pide la **ubicación** del celular y la guarda junto con tu entrada o salida. Solo se toma en ese momento: no te siguen mientras trabajas.
+
+1. Permite el uso de la **ubicación** si el celular lo pide y mantén el GPS encendido.
+2. Espera unos segundos a que el celular fije su posición.
+3. Verás si estás **dentro del radio** del restaurante, **fuera del radio** o con **precisión insuficiente**.
+
+| Situación | Qué hacer |
+|---|---|
+| El GPS está apagado, no diste permiso o se agotó el tiempo | **No se registra nada.** Enciende el GPS o concede el permiso (la pantalla te lleva a los ajustes) y pulsa **Reintentar**. |
+| Precisión insuficiente (mala señal o ubicación aproximada) | Pulsa **Reintentar** sin volver a escanear (mientras el QR siga vigente) o **Registrar como pendiente de revisión**; la administración lo revisará. |
+| Fuera del radio | La asistencia se registra con ese estado y la administración puede verlo. |
+
+> Si el restaurante todavía no tiene configurada su ubicación, la asistencia se registra sin ubicación.
 
 ### 5.5 Mi asistencia ✅
 
@@ -448,6 +469,30 @@ Además de lo del Administrador:
 
 Si la foto falla pero el plato ya se guardó, el plato queda guardado: presiona **Guardar** otra vez para reintentar la foto.
 
+#### 7.1.3 Aviso «carta guardada» (sin conexión) ✅
+
+La carta (categorías y platos) se guarda en el propio dispositivo cada vez que se abre con conexión. Si después no hay internet, la aplicación **muestra la última carta guardada** en lugar de quedarse cargando o dar error.
+
+**Cuándo aparece.** Una franja de aviso encima de la carta, en la **carta pública** y en la **administración de la carta**, mientras lo que ves es la copia guardada y todavía no se ha confirmado con el servidor:
+
+- **«Mostrando la carta guardada el [fecha]. Se actualizará al recuperar la conexión.»** La copia es reciente (menos de 24 horas desde la última vez que se confirmó con el servidor). Los platos y precios son, con mucha probabilidad, los vigentes.
+- **«Carta guardada el [fecha]: puede estar desactualizada. Se actualizará al recuperar la conexión.»** (franja de color de advertencia). La copia tiene **más de 24 horas**. Puede haber platos nuevos, precios cambiados o platos agotados que aquí no aparecen.
+
+**Qué significa la fecha.** Es el momento (hora de Lima) en que el dispositivo confirmó la carta con el servidor por última vez. No es la fecha de los platos.
+
+**Cómo interpretarlo.**
+- Si **no ves ninguna franja**, la carta viene del servidor y está al día.
+- Con la franja normal, puedes consultar la carta con confianza; ante una duda de precio o disponibilidad, confírmala con Cocina o con un administrador.
+- Con la franja de «puede estar desactualizada», **no la uses para informar precios ni disponibilidad a un cliente** hasta que se actualice.
+- Al recuperar la conexión, la carta **se actualiza sola** y la franja desaparece; no hay que hacer nada. Si no desaparece, revisa la conexión a internet y reabre la pantalla.
+
+**Qué no hace.**
+- **No guarda cambios sin conexión:** crear o editar categorías y platos requiere conexión. Si no hay, el guardado no se completa; intenta de nuevo cuando vuelva internet.
+- **Solo la carta** se guarda en el dispositivo. Pedidos, caja, inventario y reservaciones siguen necesitando conexión.
+- **Las fotos de los platos** no forman parte de la copia guardada: sin conexión puede verse el marcador de «imagen no disponible» en lugar de la foto.
+- Si es la primera vez que se abre la aplicación y no hay conexión, no hay copia que mostrar y aparece el mensaje de error habitual con el botón **Reintentar**.
+- Si el dispositivo no puede guardar la copia (poco espacio, por ejemplo), la carta se ve igual con conexión; solo se pierde la ayuda sin conexión.
+
 ### 7.2 Mesas
 
 **Quién ve:** Mesero, Cajero, Administrador y Superadministrador (menú **Mesas**; el Mesero también las ve en la pestaña **Mesas** de su pantalla **Mesero**). Cocina no tiene esta pantalla.
@@ -484,6 +529,19 @@ Cada mosaico muestra **Mesa N**, cuántas **personas** caben, su estado y, si ti
 3. Presiona **Guardar**.
 
 > ⚠️ **No puedes desactivar una mesa ocupada.** Verás: «No se puede desactivar mientras tenga un pedido activo.»
+
+#### 7.2.3 Unir y separar mesas ✅
+
+**Quién:** quienes pueden operar las mesas (Mesero, Administrador y Superadministrador).
+
+1. Presiona **Unir mesas**.
+2. Elige de **2 a 4 mesas** que estén **libres, activas y sin grupo**. La de menor número es la **principal**.
+3. Confirma. Las mesas del grupo se ven en **azul**: «Grupo: 1 + 2 + 3» y «Unida a la mesa 1».
+4. Para atender al grupo usa **Abrir pedido del grupo** desde cualquiera de sus mesas: habrá **un solo pedido y una sola cuenta**, que se cobra una vez.
+5. Al **cobrar o cancelar** el pedido, las mesas quedan libres y el grupo se separa solo.
+6. Para deshacer un grupo que no se llegó a usar, presiona **Separar mesas** (solo con el grupo libre).
+
+> ⚠️ No puedes unir una mesa que tiene un pedido activo: primero cóbralo o cancélalo. Las mesas unidas no se pueden desactivar ni abrirles un pedido propio. Una **reservación** de una mesa unida se sienta desde la mesa **principal**.
 
 ### 7.3 Pedidos
 
@@ -557,6 +615,29 @@ Solo mientras el pedido está **Abierto**.
 1. Cuando Cocina marca **Listo**, en el detalle del pedido aparece **Marcar entregado** (para el mesero responsable o la administración).
 2. Llévalo a la mesa y presiona **Marcar entregado**.
 3. **Resultado:** el pedido pasa a **Entregado** y **Caja** ya puede cobrarlo.
+
+#### 7.3.8 Pedido sin mesa y «Para llevar» ✅
+
+**Quién:** Mesero, Cajero, Administrador y Superadministrador (Cocina no). El Cajero nunca abre pedidos de mesa.
+
+1. En **Pedidos** presiona **Pedido sin mesa** o **Para llevar**.
+2. Se abre **Añadir plato**: elige el plato y la cantidad y presiona **Guardar**. El pedido se crea al guardar el primer plato; si cancelas, no se crea nada.
+3. Agrega los demás platos, **regístralo** (pasa a Cocina como cualquier otro pedido) y **márcalo entregado**. Lo puede entregar quien lo creó (también el Cajero) o la administración.
+4. **Caja** lo cobra sin pedir mesa. En las listas aparece como «Para llevar» o «Pedido sin mesa» en lugar de «Mesa N».
+
+Estos pedidos **no ocupan ni liberan ninguna mesa**.
+
+#### 7.3.9 Colaborar en el pedido de otro mesero ✅
+
+**Quién:** Mesero.
+
+1. En una mesa **ocupada** por otro mesero verás **Pedido de otro mesero** y el botón **Colaborar**. Púlsalo.
+2. Se abre el pedido: puedes **agregar platos** y **editar o retirar solo los que tú agregaste**.
+3. El responsable del pedido **no cambia**. El detalle muestra «Agregado por … · hora» y «Colaboran: …».
+
+> Solo se puede colaborar mientras el pedido está **abierto**. Si ya fue registrado verás: «ya fue registrado, ya no está activo o ya colaboras en él».
+
+> **Al cancelar un pedido ya entregado** (solo Administrador o Superadministrador) el sistema avisa que se pierde el registro de la venta y que el **stock no se repone solo**: corrígelo con un **Ajuste** o una merma en Insumos.
 
 **Errores frecuentes**
 
@@ -752,6 +833,27 @@ Al terminar el turno de caja.
 
 En **Caja → Historial** verás las últimas 60 cajas: quién la abrió y cuándo, si está **Abierta**, y de las cerradas el estado **Cuadra / Sobran / Faltan**, el resumen (fondo, efectivo, otros, ingresos, egresos, número de ventas), el esperado, el contado y la nota. Las cajas cerradas **no se modifican**.
 
+### 7.6.9 Cobrar con varios métodos y pedir comprobante ✅ (nuevo)
+
+**Quién:** Cajero, Admin y Superadmin, con la caja abierta.
+
+1. En **Caja › Cobrar**, pulsa **Cobrar** en el pedido entregado.
+2. Elige el método: **Efectivo, Tarjeta, Yape, Plin** o **Mixto**.
+   - **Efectivo:** escribe lo que entrega el cliente; verás el vuelto o lo que falta.
+   - **Mixto:** reparte el total entre dos a cuatro métodos. Ejemplo: total S/ 50 → Yape S/ 30 y Efectivo S/ 20. Con **Agregar método** añades otro; con el basurero lo quitas (mínimo dos); con la flecha hacia abajo se completa el importe con lo que falta.
+   - El indicador dice **Falta S/ X**, **Excede S/ X** o **Pago completo**. **Confirmar cobro** solo se activa cuando la suma es exactamente el total. No se aceptan importes vacíos, en cero ni negativos.
+   - Si en un pago mixto hay efectivo y el cliente entrega más, escribe el «Efectivo recibido» para ver el vuelto (vacío = justo).
+3. **Comprobante** (opcional): «Sin comprobante», **Boleta** o **Factura**.
+   - Boleta: DNI y nombre del cliente, ambos opcionales (si pones DNI, debe tener 8 dígitos).
+   - Factura: **RUC**, **razón social** y **dirección fiscal**, obligatorios. El RUC se valida (11 dígitos y dígito verificador); eso **no** confirma que exista en la SUNAT.
+4. Pulsa **Confirmar cobro**. Si falla, el diálogo queda abierto con el motivo y la mesa sigue ocupada. Un pedido no se puede cobrar dos veces.
+
+> ⚠️ **Emisión electrónica pendiente.** El sistema **no emite** boletas ni facturas electrónicas: solo guarda la solicitud con los datos del cliente, marcada **«Pendiente de emisión»**. No hay número, serie, QR ni PDF; el comprobante oficial debe emitirse por el medio autorizado que use el restaurante.
+>
+> ⏳ **Propinas pendientes.** Todavía no se registran propinas; no afectan ventas ni reportes.
+
+**Ventas, Historial y Reportes** reparten cada pago mixto en su método: S/ 30 en Yape y S/ 20 en Efectivo suman S/ 50 vendidos (no se cuenta un ingreso extra por «mixto»). Verás el total por método con su cantidad de operaciones, las operaciones mixtas, el desglose de cada una y los **comprobantes solicitados (pendientes de emisión)**. Los pagos anteriores se muestran igual que antes.
+
 ### 7.7 Insumos
 
 **Quién:** Cocina, Administrador y Superadministrador. Menú **Insumos**. Cocina requiere jornada abierta.
@@ -780,6 +882,23 @@ Tiene tres pestañas: **Insumos**, **Movimientos** y **Recetas**.
 6. **Resultado:** el insumo aparece con **0** de stock. Para darle stock hay que registrar una **Entrada** o recibir una compra.
 
 Para editar usa el lápiz de la tarjeta (**Editar**): puedes cambiar nombre, stock mínimo y el interruptor **Activo**. Un insumo **inactivo** no admite movimientos.
+
+#### 7.7.2.1 Crear un insumo con código de barras ✅
+
+**Quién:** quien gestiona insumos (Cocina, Administrador, Superadministrador).
+
+1. En **Nuevo insumo** presiona **Escanear código de barras** y apunta la cámara del **celular** al código (en Windows no hay cámara: **escribe el código** a mano).
+2. El sistema comprueba el código. Si es válido, busca el **nombre** y una **imagen** del producto en internet y los muestra con su procedencia.
+3. Puedes **corregir el nombre**, **cambiar o quitar la imagen** (cámara o galería) y completar los demás datos como siempre.
+4. Presiona **Guardar**. Hasta entonces no se guarda nada.
+
+| Situación | Qué hacer |
+|---|---|
+| «Código inválido» | Revisa los números o vuelve a escanear. |
+| Producto no encontrado, sin conexión o límite de consultas alcanzado | El sistema lo explica; **continúa a mano** con el formulario normal. |
+| El código ya está registrado | Se muestra el insumo existente con un botón **Abrir**; no se puede guardar otro con el mismo código. |
+
+> El código de un insumo **no se puede editar** después. Los insumos creados antes de esta función no tienen código.
 
 #### 7.7.3 Registrar un movimiento de stock ✅
 
@@ -936,6 +1055,16 @@ Pestañas: **Utensilios**, **Por mesero** y **Movimientos**.
 
 **Errores:** «Solo hay N disponibles.» · «Elige al mesero.» · «Solo la administración registra altas y ajustes.» · «El utensilio está desactivado.»
 
+### 7.9.9 Código de barras de utensilios ✅ (nuevo)
+
+**Quién:** el Admin y el Superadmin registran y editan el código; el Mesero, el Admin y el Superadmin buscan y escanean.
+
+- **Registrar o cambiar el código:** en **Nuevo utensilio** o **Editar**, campo **Código de barras (opcional)**: escríbelo o pulsa el icono del escáner (cámara, si el dispositivo lo permite). Se aceptan EAN-13, EAN-8 y UPC con dígito verificador correcto. Si otro utensilio ya tiene ese código, se avisa y no se guarda. Para quitarlo, borra el campo.
+- **Buscar:** en la lista de utensilios, escribe parte del nombre o del código, o pulsa el escáner: la lista muestra el utensilio con ese código (o avisa que ninguno lo tiene). Quita el filtro con la **x** de la etiqueta «Código: …».
+- Los códigos de utensilios y de insumos son **independientes**: sus inventarios y movimientos no se mezclan.
+- Los utensilios sin código de fábrica pueden quedar sin código.
+- 🟡 Escanear con la cámara de un dispositivo real **no se ha comprobado todavía**.
+
 ### 7.10 Reportes
 
 **Quién:** solo Administrador y Superadministrador. Menú **Reportes**. Sin captura.
@@ -1084,6 +1213,18 @@ Después asigna el horario a cada trabajador en su ficha (7.12.3).
 
 > Aprobar una solicitud **no corrige las horas por sí sola**: la corrección de las horas se hace con **Registrar / Regularizar marcación**.
 
+#### 7.13.6 Mapa de asistencia y ubicación del restaurante ✅
+
+**Quién:** Administrador y Superadministrador. Menú **Mapa de asistencia**.
+
+1. El mapa muestra el **restaurante** con su radio y un marcador por cada trabajador con la jornada abierta: **verde** (dentro del radio), **rojo** (fuera) o **amarillo** (precisión insuficiente).
+2. El panel lateral tiene tres pestañas: **Activos**, **Historial** (con filtros de fecha, trabajador, entrada o salida y estado) y **Ubicación**.
+3. Al elegir un trabajador el mapa se centra en él y aparece una tarjeta con su hora, distancia, precisión y estado.
+4. En **Ubicación** se fijan la **latitud, longitud y radio** del restaurante (el radio inicial es de 100 m). **Hasta que se configuren, la asistencia se registra sin ubicación.**
+5. **Depurar ubicaciones antiguas** borra solo las coordenadas de marcaciones con más de 90 días; el registro de asistencia se conserva.
+
+> El mapa muestra la **última ubicación registrada**; **no es en tiempo real** y no hay seguimiento. Los marcadores salen del mapa cuando el trabajador registra su salida; sus ubicaciones siguen en el historial.
+
 ### 7.14 Restricciones de recontratación
 
 **Quién:** solo Superadministrador. Menú **Restricciones**. Sin captura.
@@ -1125,6 +1266,48 @@ En la lista, una restricción vencida de revisar muestra **(REVISIÓN PENDIENTE)
 Es el registro de actividad sensible: cada línea muestra la **acción**, quién la hizo, fecha y hora, el **objetivo** y los campos afectados. Si no hay: «Sin actividad registrada.» No se puede editar ni borrar.
 
 ---
+
+### 7.17 Configuración personal
+
+**Quién:** todos los roles, con o sin jornada abierta. Menú **Configuración**. Solo cambia **tus** preferencias; no hay opciones del restaurante.
+
+| Opción | Qué hace |
+|---|---|
+| **Apariencia** | Claro, oscuro o automático (sigue al dispositivo). |
+| **Idioma** | Español o inglés. Los nombres propios y los datos registrados no se traducen. |
+| **País y moneda** | Perú (S/), Estados Unidos ($) o Zona euro (€). Al elegir un país se propone su moneda, que puedes cambiar. |
+
+1. Cambia lo que quieras. Los cambios **se aplican al pulsar Guardar cambios** (no al tocar).
+2. **Usar sugerencia** vuelve al idioma y región de tu dispositivo.
+3. Tus preferencias se guardan **en tu cuenta**: no pasan a otra cuenta que use el mismo equipo.
+
+**Tipos de cambio.** La pantalla muestra el cambio entre PEN, USD y EUR con la fecha de cada tasa. Pulsa **Actualizar** para consultarlo de nuevo. Si no hay internet, se muestra el **último dato guardado**, marcado como no actualizado.
+
+> Los importes guardados siguen siendo en **soles** y no se convierten. Con USD o EUR cada importe muestra el valor original y, entre paréntesis, un **equivalente aproximado e informativo** (por ejemplo `S/ 100.00 (≈ $ 28.84)`). Los campos donde escribes precios o costos siguen en soles.
+
+---
+
+### 7.17.1 Información comercial de La Granja Azul ✅ (nuevo; solo Superadmin)
+
+**Quién:** solo el **Superadministrador** (dueño). El Administrador y los demás roles **no** ven ni editan esta sección (la matriz de permisos actual no se la concede al Admin).
+
+En **Configuración › Información comercial** puedes registrar: **logotipo**, **RUC**, **razón social**, **descripción**, **dirección**, **teléfono**, **WhatsApp**, **correo**, **horarios de atención**, enlaces de **Facebook, Instagram, TikTok, YouTube y X**, y los textos opcionales de **Quiénes somos** (historia, misión y visión). **No hay campo de nombre comercial:** el nombre «La Granja Azul» es fijo.
+
+- Todo es **opcional**. Lo que dejes vacío **no aparece** en la web. El sistema **no inventa ni completa** nada.
+- Validaciones: RUC (11 dígitos y dígito verificador), teléfono (6 a 15 dígitos), WhatsApp (celular de 9 dígitos que empieza con 9, o internacional con +; se guarda como +51…), correo, y enlaces que deben ser https:// del sitio de cada red.
+- **Logotipo:** elige un PNG o JPG; la app lo reduce a un JPEG de hasta 100 KB (las transparencias quedan sobre fondo blanco) y lo guarda en Firestore, sin usar Firebase Storage. Un logotipo muy detallado puede perder definición.
+- Pulsa **Guardar información comercial**. Queda registrado en la **Auditoría** (solo los nombres de los campos, no los valores).
+
+### 7.18 Web pública: pie de página y «Quiénes somos» ✅ (nuevo)
+
+Cualquier persona, sin iniciar sesión, ve:
+
+- **Carta digital** (`/carta`): encabezado con el logotipo y la descripción configurados, y al final un **pie de página** con logotipo, descripción, RUC y razón social, dirección, horarios, teléfono, **WhatsApp** (abre una conversación), correo, redes sociales y los enlaces **Quiénes somos** y **Carta digital**.
+- **Quiénes somos** (`/quienes-somos`): descripción, historia, misión y visión **solo si el dueño las completó**, más razón social, RUC, dirección y horarios disponibles. Sin datos, la página indica que la información aún no está disponible.
+
+Ambas páginas comparten **encabezado** (logotipo y enlaces «Carta digital» / «Quiénes somos») y **pie de página** a todo el ancho; el pie queda al fondo de la pantalla aunque haya poco contenido. **Los precios de la web pública se muestran siempre en soles (S/)**, sin conversiones, aunque la persona haya elegido otra moneda en su Configuración.
+
+Los cambios hechos en Configuración **aparecen solos** en la web: no hay que modificar la web. Se adapta a celular, tablet y escritorio. 🟡 Falta verificarlo en navegadores y móviles reales y que las reglas estén desplegadas en Firebase.
 
 ## 8. Un día de trabajo de principio a fin
 
@@ -1185,8 +1368,14 @@ Es el registro de actividad sensible: cada línea muestra la **acción**, quién
 - **Escaneo QR de asistencia:** previsto para celular; en Windows no hay cámara QR.
 - **Mensajes por WhatsApp:** el sistema abre WhatsApp, pero el envío lo haces tú.
 - **Descuento de insumos:** hasta **8 insumos distintos por pedido**; los platos sin receta no descuentan.
+- **Ubicación y mapa de asistencia:** solo en celular con GPS; el mapa no es en tiempo real y la ubicación del restaurante la debe configurar la administración.
+- **Código de barras:** el escaneo es solo en celular; el nombre y la imagen dependen de servicios gratuitos de internet con límites de consultas.
+- **Idiomas:** casi todos los textos están en español e inglés, pero algunos mensajes siguen solo en español.
 
 ### 10.2 Pendientes ⏳ (no existen todavía)
+
+- ⏳ **Emisión electrónica de boletas y facturas** (SUNAT o proveedor autorizado): hoy solo se registra la solicitud «pendiente de emisión».
+- ⏳ **Registro de propinas.**
 
 - Anular o devolver un cobro; propinas; dividir la cuenta; comprobantes y facturación.
 - Varias cajas abiertas a la vez.

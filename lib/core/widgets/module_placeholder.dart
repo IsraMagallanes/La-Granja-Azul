@@ -8,12 +8,12 @@ class ModulePlaceholder extends StatelessWidget {
     super.key,
     required this.title,
     required this.icon,
-    this.description = 'Módulo en preparación.',
+    this.description,
   });
 
   final String title;
   final IconData icon;
-  final String description;
+  final String? description;
 
   @override
   Widget build(BuildContext context) =>

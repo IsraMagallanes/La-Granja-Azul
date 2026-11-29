@@ -70,6 +70,7 @@ abstract final class AuditAction {
   static const eliminarTerminal = 'eliminar_terminal';
   static const guardarHorario = 'guardar_horario';
   static const configurarUbicacion = 'configurar_ubicacion';
+  static const configurarNegocio = 'configurar_negocio';
   static const regularizarAsistencia = 'regularizar_asistencia';
   static const resolverCorreccion = 'resolver_correccion';
   static const crearUtensilio = 'crear_utensilio';

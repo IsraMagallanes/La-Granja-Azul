@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 
 import '../../features/roles/models/user_role.dart';
+import '../../features/roles/services/navigation_menu.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../l10n/generated/app_localizations_es.dart';
 import '../routing/app_routes.dart';
@@ -41,6 +42,28 @@ extension AppRouteL10n on AppRoute {
     AppRoute.audit => l.navAudit,
     AppRoute.settings => l.navSettings,
     _ => label ?? '',
+  };
+}
+
+extension NavSectionL10n on NavSectionId {
+  String localizedLabel(AppLocalizations l) => switch (this) {
+    NavSectionId.home => l.navSectionHome,
+    NavSectionId.operations => l.navSectionOperations,
+    NavSectionId.administration => l.navSectionAdministration,
+    NavSectionId.information => l.navSectionInformation,
+    NavSectionId.system => l.navSectionSystem,
+    NavSectionId.myWork => l.navSectionMyWork,
+    NavSectionId.myAccount => l.navSectionMyAccount,
+  };
+}
+
+extension NavGroupL10n on NavGroupId {
+  String localizedLabel(AppLocalizations l) => switch (this) {
+    NavGroupId.service => l.navGroupService,
+    NavGroupId.inventory => l.navGroupInventory,
+    NavGroupId.people => l.navGroupPeople,
+    NavGroupId.attendance => l.navGroupAttendance,
+    NavGroupId.security => l.navGroupSecurity,
   };
 }
 

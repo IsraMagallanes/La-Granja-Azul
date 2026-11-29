@@ -1,6 +1,7 @@
 import '../../../core/error/app_failure.dart';
 import '../models/restaurant_order.dart';
 import '../repositories/order_repository.dart';
+import '../../../core/l10n/current_l10n.dart';
 
 abstract final class OrderValidation {
   /// Motivo mínimo para forzar «Listo» con stock insuficiente (Fase 8B).
@@ -8,20 +9,26 @@ abstract final class OrderValidation {
 
   static String? quantity(String? value) {
     final n = int.tryParse(value ?? '');
-    return n == null || n < 1 || n > 99 ? 'Cantidad entre 1 y 99.' : null;
+    return n == null || n < 1 || n > 99
+        ? currentL10n.msgOrderCantidadEntre1Y
+        : null;
   }
 
-  static String? notes(String? value) =>
-      (value ?? '').trim().length > 500 ? 'Máximo 500 caracteres.' : null;
+  static String? notes(String? value) => (value ?? '').trim().length > 500
+      ? currentL10n.msgOrderMaximo500Caracteres
+      : null;
 
   static String? cancelReason(String? value) {
     final length = (value ?? '').trim().length;
     return length < 3 || length > 200
-        ? 'Indica el motivo (3 a 200 caracteres).'
+        ? currentL10n.msgOrderIndicaElMotivo3
         : null;
   }
 }
 
+/// Reglas de los pedidos: apertura (con mesa, sin mesa o para llevar),
+/// colaboración, platos, avance de cocina y cancelación. Valida y delega en
+/// [OrderRepository].
 class OrderService {
   const OrderService(this.repository);
   final OrderRepository repository;
@@ -37,6 +44,25 @@ class OrderService {
   /// Pedido sin mesa o para llevar: no usa ninguna mesa.
   Future<String> openTakeaway(OrderKind kind, String userId) =>
       repository.openTakeaway(kind, userId);
+
+  /// Primer plato de un pedido sin mesa o para llevar: el pedido se crea aquí y no
+  /// antes, así que cancelar el formulario no deja ningún pedido vacío.
+  Future<String> openWithFirstItem(
+    OrderKind kind,
+    String userId,
+    String dishId,
+    int quantity,
+    String notes,
+  ) {
+    _validate(quantity, notes);
+    return repository.openTakeawayWithItem(
+      kind,
+      userId,
+      dishId,
+      quantity,
+      notes.trim(),
+    );
+  }
 
   /// Un segundo mesero se suma al pedido de una mesa.
   Future<void> collaborate(String orderId, String actorUid) =>
@@ -70,15 +96,15 @@ class OrderService {
     String? forceReason,
   }) async {
     if (order.status != OrderStatus.registrado || order.kitchen?.next != to) {
-      throw const AppFailure('Ese cambio de estado de cocina no es válido.');
+      throw AppFailure(currentL10n.msgOrderEseCambioDeEstado);
     }
     if (forceReason != null) {
       if (to != KitchenStatus.listo) {
-        throw const AppFailure('Solo se fuerza el paso a «Listo».');
+        throw AppFailure(currentL10n.msgOrderSoloSeFuerzaEl);
       }
       if (forceReason.trim().length < OrderValidation.forceReasonMin ||
           forceReason.trim().length > 200) {
-        throw const AppFailure('El motivo debe tener de 10 a 200 caracteres.');
+        throw AppFailure(currentL10n.msgOrderElMotivoDebeTener);
       }
     }
     return await repository.advanceKitchen(

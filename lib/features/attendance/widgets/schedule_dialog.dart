@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../models/schedule.dart';
 import '../../../core/widgets/app_dialog.dart';
 import '../../../core/widgets/form_kit.dart';
+import '../../../core/l10n/l10n.dart';
 
 class ScheduleInput {
   const ScheduleInput({
@@ -77,7 +78,7 @@ class _ScheduleDialogState extends State<ScheduleDialog> {
   void _submit() {
     final tol = int.tryParse(_tolerancia.text.trim());
     final error = tol == null
-        ? 'La tolerancia debe ser un número.'
+        ? context.l10n.attendanceLaToleranciaDebeSer
         : Schedule.validate(
             nombre: _nombre.text,
             horaInicio: _inicio,
@@ -108,7 +109,11 @@ class _ScheduleDialogState extends State<ScheduleDialog> {
         Schedule.parseMinutes(_fin)! <= Schedule.parseMinutes(_inicio)!;
     return AppDialog(
       icon: Icons.schedule,
-      title: Text(widget.existing == null ? 'Nuevo horario' : 'Editar horario'),
+      title: Text(
+        widget.existing == null
+            ? context.l10n.attendanceNuevoHorario
+            : context.l10n.attendanceEditarHorario,
+      ),
       content: SizedBox(
         width: 420,
         child: SingleChildScrollView(
@@ -118,8 +123,8 @@ class _ScheduleDialogState extends State<ScheduleDialog> {
             children: [
               TextField(
                 controller: _nombre,
-                decoration: const InputDecoration(
-                  labelText: 'Nombre del turno',
+                decoration: InputDecoration(
+                  labelText: context.l10n.attendanceNombreDelTurno,
                 ),
               ),
               Row(
@@ -127,7 +132,7 @@ class _ScheduleDialogState extends State<ScheduleDialog> {
                   Expanded(
                     child: ListTile(
                       contentPadding: EdgeInsets.zero,
-                      title: const Text('Inicio'),
+                      title: Text(context.l10n.attendanceInicio),
                       subtitle: Text(_inicio),
                       onTap: () => _pick(true),
                     ),
@@ -135,24 +140,23 @@ class _ScheduleDialogState extends State<ScheduleDialog> {
                   Expanded(
                     child: ListTile(
                       contentPadding: EdgeInsets.zero,
-                      title: const Text('Fin'),
+                      title: Text(context.l10n.attendanceFin),
                       subtitle: Text(_fin),
                       onTap: () => _pick(false),
                     ),
                   ),
                 ],
               ),
-              if (nocturno)
-                const Text('Turno nocturno: termina al día siguiente.'),
+              if (nocturno) Text(context.l10n.attendanceTurnoNocturnoTerminaAl),
               TextField(
                 controller: _tolerancia,
                 keyboardType: TextInputType.number,
-                decoration: const InputDecoration(
-                  labelText: 'Tolerancia (minutos)',
+                decoration: InputDecoration(
+                  labelText: context.l10n.attendanceToleranciaMinutos,
                 ),
               ),
               const SizedBox(height: 12),
-              const Text('Días en que inicia el turno'),
+              Text(context.l10n.attendanceDiasEnQueInicia),
               Wrap(
                 spacing: 6,
                 children: [
@@ -168,7 +172,7 @@ class _ScheduleDialogState extends State<ScheduleDialog> {
               ),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
-                title: const Text('Activo'),
+                title: Text(context.l10n.attendanceActivo),
                 value: _activo,
                 onChanged: (v) => setState(() => _activo = v),
               ),
@@ -184,9 +188,9 @@ class _ScheduleDialogState extends State<ScheduleDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text('Cancelar'),
+          child: Text(context.l10n.commonCancel),
         ),
-        FilledButton(onPressed: _submit, child: const Text('Guardar')),
+        FilledButton(onPressed: _submit, child: Text(context.l10n.commonSave)),
       ],
     );
   }

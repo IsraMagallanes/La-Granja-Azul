@@ -5,6 +5,9 @@ import '../../../core/error/app_failure.dart';
 import '../../auth/controllers/auth_providers.dart';
 import '../../auth/models/session_state.dart';
 import '../../cashier/models/cash_models.dart';
+import '../../inventory/barcode/barcode_code.dart';
+import '../../inventory/controllers/inventory_providers.dart'
+    show barcodeReaderProvider;
 import '../../inventory/widgets/inventory_dialogs.dart' show ActionDialog;
 import '../../roles/models/user_role.dart';
 import '../../users/models/app_user.dart';
@@ -13,6 +16,7 @@ import '../models/utensil_models.dart';
 import '../services/utensil_service.dart';
 import '../../../core/widgets/form_kit.dart';
 import '../../../core/widgets/app_dropdown.dart';
+import '../../../core/l10n/l10n.dart';
 
 AppUser actorOf(WidgetRef ref) {
   final session = ref.read(sessionProvider).value;
@@ -46,10 +50,33 @@ class _UtensilDialogState extends ConsumerState<UtensilDialog> {
   late final _cost = TextEditingController(
     text: ((widget.currentCost ?? 0) / 100).toStringAsFixed(2),
   );
+  late final _code = TextEditingController(text: widget.utensil?.barcode);
   late bool _active = widget.utensil?.active ?? true;
+
+  Future<void> _scan() async {
+    final code = await ref.read(barcodeReaderProvider)(context);
+    if (code != null && mounted) {
+      setState(() => _code.text = code);
+      _form.currentState?.validate();
+    }
+  }
+
+  /// Formato válido y que ningún otro utensilio tenga ya ese código.
+  String? _validateCode(String? v) {
+    final error = UtensilValidation.barcode(v);
+    if (error != null) return error;
+    final canonical = BarcodeCode.normalize(v);
+    if (canonical == null) return null;
+    final all = ref.read(utensilsProvider).value ?? const <Utensil>[];
+    final clash = all.any(
+      (u) => u.barcode == canonical && u.id != widget.utensil?.id,
+    );
+    return clash ? context.l10n.utensilCodigoDuplicado : null;
+  }
 
   @override
   void dispose() {
+    _code.dispose();
     _name.dispose();
     _min.dispose();
     _cost.dispose();
@@ -68,12 +95,15 @@ class _UtensilDialogState extends ConsumerState<UtensilDialog> {
           minStock: int.parse(_min.text.trim()),
           active: _active,
           newUnitCost: widget.utensil == null || changed ? cost : null,
+          barcode: _code.text,
         );
   }
 
   @override
   Widget build(BuildContext context) => ActionDialog(
-    title: widget.utensil == null ? 'Nuevo utensilio' : 'Editar utensilio',
+    title: widget.utensil == null
+        ? context.l10n.utensilNuevoUtensilio
+        : context.l10n.utensilEditarUtensilio,
     validate: () => _form.currentState!.validate(),
     onSubmit: _save,
     content: Form(
@@ -84,13 +114,33 @@ class _UtensilDialogState extends ConsumerState<UtensilDialog> {
             controller: _name,
             autofocus: true,
             maxLength: 60,
-            decoration: const InputDecoration(labelText: 'Nombre'),
+            decoration: InputDecoration(
+              labelText: context.l10n.inventoryNombre,
+            ),
             validator: UtensilValidation.name,
+          ),
+          TextFormField(
+            key: const ValueKey('utensil-barcode'),
+            controller: _code,
+            keyboardType: TextInputType.number,
+            decoration: InputDecoration(
+              labelText: context.l10n.utensilCodigoBarras,
+              helperText: context.l10n.utensilCodigoAyuda,
+              suffixIcon: IconButton(
+                key: const ValueKey('scan-utensil-barcode'),
+                tooltip: context.l10n.utensilEscanearCodigo,
+                icon: const Icon(Icons.qr_code_scanner),
+                onPressed: _scan,
+              ),
+            ),
+            validator: _validateCode,
           ),
           TextFormField(
             controller: _min,
             keyboardType: TextInputType.number,
-            decoration: const InputDecoration(labelText: 'Stock mínimo'),
+            decoration: InputDecoration(
+              labelText: context.l10n.utensilStockMinimo,
+            ),
             validator: (v) => RegExp(r'^\d{1,7}$').hasMatch((v ?? '').trim())
                 ? null
                 : 'Número entero (0 o más).',
@@ -98,17 +148,16 @@ class _UtensilDialogState extends ConsumerState<UtensilDialog> {
           TextFormField(
             controller: _cost,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            decoration: const InputDecoration(
-              labelText: 'Costo por unidad (S/)',
-              helperText:
-                  '0 = costo no registrado. Solo lo ve la administración.',
+            decoration: InputDecoration(
+              labelText: context.l10n.utensilCostoPorUnidadS,
+              helperText: context.l10n.utensilT0CostoNoRegistrado,
             ),
             validator: (v) => Money.validate(v, allowZero: true),
           ),
           if (widget.utensil != null)
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
-              title: const Text('Activo'),
+              title: Text(context.l10n.attendanceActivo),
               value: _active,
               onChanged: (v) => setState(() => _active = v),
             ),
@@ -197,13 +246,22 @@ class _UtensilMovementDialogState extends ConsumerState<UtensilMovementDialog> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'Disponibles: ${widget.utensil.available} · En uso: ${widget.utensil.inUse}',
+              context.l10n.utensilDisponiblesEnUso(
+                widget.utensil.available,
+                widget.utensil.inUse,
+              ),
             ),
             if (kind == UtensilKind.ajuste)
               SegmentedButton<bool>(
-                segments: const [
-                  ButtonSegment(value: true, label: Text('Sumar')),
-                  ButtonSegment(value: false, label: Text('Restar')),
+                segments: [
+                  ButtonSegment(
+                    value: true,
+                    label: Text(context.l10n.inventorySumar),
+                  ),
+                  ButtonSegment(
+                    value: false,
+                    label: Text(context.l10n.inventoryRestar),
+                  ),
                 ],
                 selected: {_increase},
                 onSelectionChanged: (s) => setState(() => _increase = s.first),
@@ -212,7 +270,7 @@ class _UtensilMovementDialogState extends ConsumerState<UtensilMovementDialog> {
               AppDropdown<WaiterRef>(
                 initialValue: _waiter,
                 isExpanded: true,
-                decoration: const InputDecoration(labelText: 'Mesero'),
+                decoration: InputDecoration(labelText: context.l10n.navWaiter),
                 items: [
                   for (final w in candidates)
                     DropdownMenuItem(value: w, child: Text(w.name)),
@@ -220,22 +278,26 @@ class _UtensilMovementDialogState extends ConsumerState<UtensilMovementDialog> {
                 onChanged: (w) => setState(() => _waiter = w),
                 validator: (v) => v == null
                     ? (candidates.isEmpty
-                          ? 'No hay meseros con unidades en uso.'
-                          : 'Elige al mesero.')
+                          ? context.l10n.utensilNoHayMeserosCon
+                          : context.l10n.msgUtensilEligeAlMesero)
                     : null,
               ),
             TextFormField(
               controller: _qty,
               autofocus: true,
               keyboardType: TextInputType.number,
-              decoration: const InputDecoration(labelText: 'Cantidad'),
+              decoration: InputDecoration(
+                labelText: context.l10n.orderCantidad,
+              ),
               validator: UtensilValidation.quantityError,
             ),
             TextFormField(
               controller: _reason,
               maxLength: 120,
               decoration: InputDecoration(
-                labelText: kind.needsReason ? 'Motivo' : 'Motivo (opcional)',
+                labelText: kind.needsReason
+                    ? context.l10n.attendanceMotivo
+                    : context.l10n.utensilMotivoOpcional,
               ),
               validator: (v) =>
                   kind.needsReason ? UtensilValidation.reason(v) : null,

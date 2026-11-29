@@ -2,22 +2,24 @@ import 'dart:async';
 
 import 'package:geolocator/geolocator.dart';
 
+import '../../../core/l10n/current_l10n.dart';
 import 'geo.dart';
 
 enum LocationProblem {
-  serviceDisabled('El GPS está desactivado. Actívalo e inténtalo de nuevo.'),
-  permissionDenied(
-    'Necesitamos el permiso de ubicación para registrar tu asistencia.',
-  ),
-  permissionDeniedForever(
-    'El permiso de ubicación está bloqueado. Habilítalo en los ajustes del '
-    'dispositivo.',
-  ),
-  timeout('No se pudo obtener tu ubicación a tiempo. Inténtalo de nuevo.'),
-  unavailable('Ubicación no disponible en este dispositivo ahora mismo.');
+  serviceDisabled,
+  permissionDenied,
+  permissionDeniedForever,
+  timeout,
+  unavailable;
 
-  const LocationProblem(this.message);
-  final String message;
+  /// Mensaje en el idioma activo.
+  String get message => switch (this) {
+    serviceDisabled => currentL10n.msgAttendanceElGpsEstaDesactivado,
+    permissionDenied => currentL10n.msgAttendanceNecesitamosElPermisoDe,
+    permissionDeniedForever => currentL10n.msgAttendanceElPermisoDeUbicacion,
+    timeout => currentL10n.msgAttendanceNoSePudoObtener,
+    unavailable => currentL10n.msgAttendanceUbicacionNoDisponibleEn,
+  };
 }
 
 class LocationFailure implements Exception {

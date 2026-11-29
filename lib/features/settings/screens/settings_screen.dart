@@ -8,6 +8,7 @@ import '../../../core/widgets/breakpoints.dart';
 import '../../../core/widgets/form_kit.dart';
 import '../../../core/widgets/page_scaffold.dart';
 import '../../../core/widgets/ui_kit.dart';
+import '../../business/widgets/business_profile_section.dart';
 import '../controllers/settings_providers.dart';
 import '../models/exchange_rates.dart';
 import '../models/user_preferences.dart';
@@ -62,6 +63,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             SectionHeader(title: l.settingsTitle, subtitle: l.settingsSubtitle),
+            // Solo el Superadmin (dueño); para los demás roles no se construye.
+            const BusinessProfileSection(),
             PanelCard(
               title: l.settingsAppearance,
               child: _Section(
@@ -519,22 +522,24 @@ class _RateRow extends StatelessWidget {
               style: TextStyle(color: AppColors.ink),
             ),
           ),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Text(
-                '${rates.rate(from, to)!.toStringAsFixed(4)} ${to.code}',
-                style: TextStyle(
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.ink,
-                ),
-              ),
-              if (date != null)
+          Flexible(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
                 Text(
-                  l.ratesAsOf(_date(context, date)),
-                  style: TextStyle(fontSize: 12, color: AppColors.inkMuted),
+                  '${rates.rate(from, to)!.toStringAsFixed(4)} ${to.code}',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.ink,
+                  ),
                 ),
-            ],
+                if (date != null)
+                  Text(
+                    l.ratesAsOf(_date(context, date)),
+                    style: TextStyle(fontSize: 12, color: AppColors.inkMuted),
+                  ),
+              ],
+            ),
           ),
         ],
       ),

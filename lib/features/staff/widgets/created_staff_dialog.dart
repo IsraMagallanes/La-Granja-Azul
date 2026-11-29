@@ -7,6 +7,7 @@ import '../controllers/staff_providers.dart';
 import '../models/staff_draft.dart';
 import '../services/staff_service.dart';
 import '../../../core/widgets/app_dialog.dart';
+import '../../../core/l10n/l10n.dart';
 
 /// Resumen del alta: qué correos de activación aceptó Firebase, aviso de
 /// restricción y botón para enviar la bienvenida por WhatsApp (envío manual).
@@ -77,7 +78,7 @@ class _CreatedStaffDialogState extends ConsumerState<CreatedStaffDialog> {
     final draft = widget.draft;
     return AppDialog(
       icon: Icons.check_circle_outline,
-      title: const Text('Trabajador registrado'),
+      title: Text(context.l10n.staffTrabajadorRegistrado),
       content: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -88,15 +89,12 @@ class _CreatedStaffDialogState extends ConsumerState<CreatedStaffDialog> {
               style: Theme.of(context).textTheme.titleMedium,
             ),
             const SizedBox(height: 4),
-            const Text(
-              'Estado: Pendiente de activación. Se activará cuando '
-              'defina su contraseña y verifique su correo.',
-            ),
+            Text(context.l10n.staffEstadoPendienteDeActivacion),
             const SizedBox(height: 8),
             line(
               _resetOk,
-              'Correo para crear contraseña: Firebase aceptó el envío.',
-              'No se confirmó el envío del correo para crear contraseña.',
+              context.l10n.staffCorreoParaCrearContrasena,
+              context.l10n.staffNoSeConfirmoEl,
               action: Align(
                 alignment: Alignment.centerLeft,
                 child: _retrying
@@ -110,15 +108,14 @@ class _CreatedStaffDialogState extends ConsumerState<CreatedStaffDialog> {
                       )
                     : TextButton(
                         onPressed: _retryReset,
-                        child: const Text('Reintentar envío'),
+                        child: Text(context.l10n.staffReintentarEnvio),
                       ),
               ),
             ),
             line(
               widget.result.verificationSent,
-              'Correo de verificación: Firebase aceptó el envío.',
-              'No se confirmó la verificación: el trabajador podrá reenviarla '
-                  'al iniciar sesión.',
+              context.l10n.staffCorreoDeVerificacionFirebase,
+              context.l10n.staffNoSeConfirmoLa,
             ),
             if (_retryMessage != null)
               Padding(
@@ -126,12 +123,9 @@ class _CreatedStaffDialogState extends ConsumerState<CreatedStaffDialog> {
                 child: Text(_retryMessage!),
               ),
             if (widget.result.restriction != null)
-              const Padding(
+              Padding(
                 padding: EdgeInsets.only(top: 8),
-                child: Text(
-                  'Aviso: este documento tiene una restricción de recontratación '
-                  'vigente. Consulta al Superadmin.',
-                ),
+                child: Text(context.l10n.staffAvisoEsteDocumentoTiene),
               ),
           ],
         ),
@@ -139,12 +133,12 @@ class _CreatedStaffDialogState extends ConsumerState<CreatedStaffDialog> {
       actions: [
         TextButton.icon(
           icon: const Icon(Icons.chat),
-          label: const Text('Enviar bienvenida por WhatsApp'),
+          label: Text(context.l10n.staffEnviarBienvenidaPorWhatsapp),
           onPressed: _openWhatsApp,
         ),
         FilledButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text('Finalizar'),
+          child: Text(context.l10n.staffFinalizar),
         ),
       ],
     );
